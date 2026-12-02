@@ -19,9 +19,13 @@
       dólar A3500 y MEP (bcra_observaciones) y en nominales de bonos soberanos
       (v_bonos_cotizaciones, que carga la Edge Function actualizar-bonos), con su
       variación en el último mes.
-      Qué NO hace: no recomienda instrumentos, no suma cupones ni amortizaciones,
-      no interpola ni arrastra precios de otra rueda (un dato que falta queda
-      como hueco en la curva).
+      «Descargar PNG» guarda todo el panel como imagen, tal como se ve (grano
+      elegido y ancho de pantalla), con una línea de fuente y fecha al pie. La
+      librería (js/html-to-image.min.js, copia local) se baja recién al primer clic.
+      Qué NO hace: no recomienda instrumentos, no interpola ni arrastra precios
+      de otra rueda (un dato que falta queda como hueco en la curva). La
+      variación del mes de los bonos es de precio; la curva de rendimientos sí
+      usa cupones y amortizaciones.
     -->
     <style>
     :root {
@@ -52,6 +56,19 @@
     .meta { flex: 1 1 110px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid var(--borde); }
     .meta-k { font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--gris); }
     .meta-v { margin-top: 4px; font-size: 14px; font-weight: 600; color: #fff; }
+    .png-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+    .btn-png { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; border: 1px solid rgba(212,160,23,.35); background: rgba(212,160,23,.1); color: var(--oro-l); font-size: 12px; font-weight: 700; cursor: pointer; }
+    .btn-png:hover:not(:disabled) { background: rgba(212,160,23,.2); }
+    .btn-png:disabled { opacity: .55; cursor: default; }
+    .btn-png svg { width: 14px; height: 14px; flex: none; }
+    .png-estado { font-size: 12px; color: var(--muted); }
+    .solo-png, .btn-png .png-marca { display: none; }
+    body.capturando .solo-png { display: block; }
+    /* Mientras se arma la imagen, el botón se vuelve la marca: ocupa el mismo
+       alto, así la imagen no queda con un hueco ni la página salta. */
+    body.capturando .btn-png { background: transparent; border-color: transparent; padding-left: 0; padding-right: 0; opacity: 1; cursor: default; }
+    body.capturando .btn-png svg, body.capturando .btn-png .png-txt { display: none; }
+    body.capturando .btn-png .png-marca { display: inline; letter-spacing: .3px; }
 
     /* Macro compacto */
     .grupos { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; }
@@ -140,6 +157,13 @@
             <span class="badge">Indicadores macro</span>
             <h1>Panel BCRA</h1>
             <p>Reservas, tipo de cambio, tasas, inflación, CER y UVA. Debajo, los granos de pizarra medidos en pesos, dólares y bonos soberanos.</p>
+            <div class="png-fila">
+                <button type="button" class="btn-png" id="btn-png" disabled title="Guarda todo el panel como imagen PNG">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg>
+                    <span class="png-txt">Descargar PNG</span><span class="png-marca" aria-hidden="true">Context · CTX Asesores</span>
+                </button>
+                <span class="png-estado no-png" id="png-estado" role="status" aria-live="polite"></span>
+            </div>
         </div>
         <div class="hero-meta">
             <div class="meta"><div class="meta-k">Último dato</div><div class="meta-v" id="meta-ultimo">—</div></div>
@@ -199,6 +223,7 @@
         <p>Macro: BCRA; MEP, CCL y blue, DolarApi (venta). Brecha MEP = MEP ÷ mayorista A3500 − 1.</p>
         <p>Pizarra: Cámara Arbitral de Cereales de Rosario, precio orientativo de mercadería disponible con pago contado; (E) = estimativo, sin cotización. A3500 y MEP del mismo día de la pizarra: si falta, queda un hueco. Bonos: cierres de BYMA por 100 VN (data912; el histórico anterior al 02/12/2026 viene de IOL, Rava y Compararbonos); los D, pasados a pesos con el MEP implícito AL30/AL30D. VN por tonelada = pizarra ÷ (precio por 100 VN ÷ 100).</p>
         <p>La variación es de precio: no suma cupones ni amortizaciones cobrados. Simulación informativa: no es una recomendación de inversión.</p>
+        <p class="solo-png" id="png-sello"></p>
     </footer>
 </main>
 
@@ -676,6 +701,7 @@ async function cargar() {
     let ultimo = null;
     if (lat.error) document.getElementById('macro-estado').innerHTML = `<span class="error">No se pudieron cargar los indicadores: ${esc(lat.error.message)}</span>`;
     else ultimo = pintarMacro(lat.data || []);
+    fechaDatos = ultimo;
 
     if (piz.error || ser.error || cot.error) return errorGranos('No se pudieron cargar los datos de granos: ' + (piz.error || ser.error || cot.error).message);
     const ids = {};
@@ -695,13 +721,132 @@ async function cargar() {
     if (!G) return errorGranos('Todavía no hay pizarra cargada para el último mes.');
     document.getElementById('ventana').textContent = `Variación del mes: cierre del ${fechaLarga(G.fin)} contra el del ${fechaLarga(G.ini)}`;
     document.getElementById('meta-contra').textContent = fechaLarga(G.ini);
-    document.getElementById('meta-ultimo').textContent = fechaLarga([ultimo, G.fin].filter(Boolean).sort().pop());
+    fechaDatos = [ultimo, G.fin].filter(Boolean).sort().pop();
+    document.getElementById('meta-ultimo').textContent = fechaLarga(fechaDatos);
     if (flu.error || ins.error) errorCurva('No se pudieron cargar los flujos de fondos: ' + (flu.error || ins.error).message);
     else G.curva = Calc.curva({ cot: cot.data || [], flujos: flu.data || [], inst: ins.data || [], a3500, cer });
     pintarGrano();
 }
 
-cargar().catch(err => { console.error(err); errorGranos('Error al cargar el panel: ' + err.message); });
+// ---------- Descargar PNG ----------
+// Una imagen de todo el panel, también lo que queda fuera de la pantalla, tal
+// como se ve: con el grano elegido y el ancho actual (en el celular sale en una
+// columna). Lleva al pie una línea con la fuente y la fecha. La librería es una
+// copia local que se baja recién al primer clic.
+const PNG_LIB = 'js/html-to-image.min.js?v=9c4e426a07';
+const PNG_MAX_PX = 16e6;   // Safari en iPhone no dibuja canvas de más de ~16,7 millones de píxeles
+let _libPNG = null, _fuentesPNG = null, fechaDatos = null;
+
+function cargarLibPNG() {
+    if (window.htmlToImage) return Promise.resolve(window.htmlToImage);
+    if (!_libPNG) _libPNG = new Promise((ok, mal) => {
+        const s = document.createElement('script');
+        s.src = PNG_LIB;
+        s.onload = () => window.htmlToImage ? ok(window.htmlToImage) : mal(new Error('la librería de imágenes no se cargó bien'));
+        s.onerror = () => { _libPNG = null; s.remove(); mal(new Error('no se pudo bajar la librería de imágenes')); };
+        document.head.appendChild(s);
+    });
+    return _libPNG;
+}
+
+// DM Sans se incrusta a mano en la imagen: la librería la buscaría leyendo la hoja
+// de estilos de Google, que el navegador no deja leer desde otro dominio, y
+// dejaría dos errores en la consola. Se toman solo latin y latin-ext, sin
+// itálica (el panel no la usa), y cada archivo se baja una vez.
+async function fuentesPNG() {
+    const link = document.querySelector('link[rel="stylesheet"][href*="fonts.googleapis.com"]');
+    if (!link) return '';
+    const res = await fetch(link.href);
+    if (!res.ok) throw new Error('Google Fonts ' + res.status);
+    const bloques = ((await res.text()).match(/(\/\*\s*([\w-]+)\s*\*\/\s*)?@font-face\s*\{[^}]*\}/g) || [])
+        .filter(b => { const sub = (b.match(/^\/\*\s*([\w-]+)/) || [])[1]; return (!sub || sub === 'latin' || sub === 'latin-ext') && !/font-style:\s*italic/.test(b); });
+    const archivos = new Map();
+    const comoDato = url => {
+        if (!archivos.has(url)) archivos.set(url, fetch(url).then(r => { if (!r.ok) throw new Error('fuente ' + r.status); return r.blob(); })
+            .then(blob => new Promise((ok, mal) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => mal(fr.error); fr.readAsDataURL(blob); })));
+        return archivos.get(url);
+    };
+    const salida = await Promise.all(bloques.map(async b => {
+        const m = b.match(/url\(\s*['"]?([^'")]+)['"]?\s*\)/);
+        return m ? b.replace(/^\/\*[^*]*\*\/\s*/, '').replace(m[0], `url(${await comoDato(m[1])})`) : '';
+    }));
+    return salida.filter(Boolean).join('\n');
+}
+const conTope = (promesa, ms) => Promise.race([promesa, new Promise((_, mal) => setTimeout(() => mal(new Error('tardó demasiado')), ms))]);
+
+const dosDig = n => String(n).padStart(2, '0');
+const nombrePNG = () => `Context_Panel_BCRA_${fechaDatos || new Date().toISOString().slice(0, 10)}_${granoActual}.png`;
+
+function bajarArchivo(blob, nombre) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = nombre;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// En el celular se ofrece «Compartir» (WhatsApp, guardar en fotos…). Si el
+// navegador no lo permite, o venció el permiso del clic, se descarga.
+async function entregarPNG(blob, nombre) {
+    const tactil = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    if (tactil && navigator.canShare && typeof File === 'function') {
+        const archivo = new File([blob], nombre, { type: 'image/png' });
+        if (navigator.canShare({ files: [archivo] })) {
+            try { await navigator.share({ files: [archivo], title: 'Panel BCRA' }); return 'compartido'; }
+            catch (e) { if (e && e.name === 'AbortError') return 'cancelado'; }
+        }
+    }
+    bajarArchivo(blob, nombre);
+    return 'descargado';
+}
+
+async function descargarPNG() {
+    const btn = document.getElementById('btn-png'), estado = document.getElementById('png-estado');
+    const nodo = document.querySelector('main.page');
+    if (!btn || btn.disabled || !nodo) return;
+    btn.disabled = true;
+    estado.textContent = 'Armando la imagen…';
+    const h = new Date();
+    document.getElementById('png-sello').textContent = `Context · CTX Asesores — Panel BCRA con datos al ${fechaLarga(fechaDatos)}. `
+        + `Imagen del ${dosDig(h.getDate())}/${dosDig(h.getMonth() + 1)}/${h.getFullYear()} a las ${dosDig(h.getHours())}:${dosDig(h.getMinutes())}.`;
+    document.body.classList.add('capturando');
+    try {
+        const lib = await cargarLibPNG();
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));   // que se pinte el sello
+        const pad = 24, caja = nodo.getBoundingClientRect();
+        const ancho = Math.ceil(caja.width) + 2 * pad;
+        const alto = Math.ceil(Math.max(caja.height, nodo.scrollHeight)) + 2 * pad;
+        const opciones = {
+            width: ancho, height: alto, skipAutoScale: true,
+            pixelRatio: Math.min(2, 16384 / ancho, 16384 / alto, Math.sqrt(PNG_MAX_PX / (ancho * alto))),
+            style: { margin: '0', padding: pad + 'px', maxWidth: 'none', boxSizing: 'border-box', background: 'linear-gradient(180deg, #132d46 0%, #0d2035 100%)' },
+            filter: n => !(n.classList && n.classList.contains('no-png')),
+        };
+        // Las fuentes se arman una sola vez. Si fallan, la imagen sale con la letra del sistema.
+        if (_fuentesPNG === null) _fuentesPNG = await conTope(fuentesPNG(), 8000).catch(e => { console.warn('PNG sin DM Sans:', e.message); return ''; });
+        opciones.fontEmbedCSS = _fuentesPNG;
+        // Safari a veces dibuja la primera pasada sin las fuentes: se hace una de calentamiento.
+        if (/^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent)) await lib.toCanvas(nodo, opciones).catch(() => null);
+        const blob = await lib.toBlob(nodo, opciones);
+        if (!blob) throw new Error('el navegador no devolvió la imagen');
+        const nombre = nombrePNG(), r = await entregarPNG(blob, nombre);
+        estado.textContent = r === 'cancelado' ? '' : r === 'compartido' ? 'Imagen compartida.' : 'Imagen descargada.';
+        estado.title = r === 'descargado' ? nombre : '';
+    } catch (e) {
+        console.error(e);
+        estado.textContent = 'No se pudo armar la imagen: ' + (e && e.message ? e.message : e);
+    } finally {
+        document.body.classList.remove('capturando');
+        btn.disabled = false;
+    }
+}
+
+document.getElementById('btn-png').addEventListener('click', descargarPNG);
+// El botón se habilita cuando terminó la carga, salga bien o mal: antes, la imagen saldría con «Cargando…».
+cargar()
+    .catch(err => { console.error(err); errorGranos('Error al cargar el panel: ' + err.message); })
+    .finally(() => { document.getElementById('btn-png').disabled = false; });
 </script>
 </body>
 </html>
