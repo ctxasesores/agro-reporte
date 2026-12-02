@@ -109,6 +109,25 @@
     .ranking li span:first-child { font-size: 12px; white-space: nowrap; }
     .barra { width: 100%; height: 12px; display: block; }
     .pie { margin-top: 12px; font-size: 11px; line-height: 1.45; color: var(--tenue); }
+    /* Curva de rendimientos */
+    .curva-nota { margin-top: 6px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+    .curvas { margin-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 900px) { .curvas { grid-template-columns: minmax(0, 1fr); } }
+    .curva-fam { min-width: 0; padding: 12px 12px 8px; border-radius: 14px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.07); }
+    .curva-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; }
+    .curva-hoy { font-size: 12px; color: var(--muted); }
+    .curva-hoy b { color: #fff; font-weight: 600; }
+    .curva-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
+    .curva-graf { margin-top: 6px; min-height: 60px; }
+    .curva-svg { display: block; width: 100%; height: auto; }
+    .tabla-scroll { overflow-x: auto; margin-top: 4px; }
+    .curva-tabla { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .curva-tabla th { padding: 5px 6px; text-align: right; font-weight: 600; color: var(--tenue); border-bottom: 1px solid rgba(255,255,255,.1); white-space: nowrap; }
+    .curva-tabla td { padding: 5px 6px; text-align: right; color: var(--texto); border-bottom: 1px solid rgba(255,255,255,.05); white-space: nowrap; }
+    .curva-tabla th:first-child, .curva-tabla td:first-child { text-align: left; }
+    .curva-tabla td.valor { color: var(--oro-l); font-weight: 700; }
+    .curva-tabla td span { margin-left: 4px; font-size: 11px; color: var(--tenue); }
+    @media (max-width: 560px) { .curva-tabla .opc { display: none; } }
     footer { padding: 2px 4px 0; font-size: 12px; line-height: 1.5; color: var(--tenue); }
     footer p + p { margin-top: 4px; }
     .error { color: var(--rojo-l); font-size: 12px; }
@@ -157,6 +176,12 @@
     </div>
     <p class="nota" id="nota-est" hidden></p>
     <div class="kpis" id="kpis"></div>
+    <section class="card" aria-labelledby="curva-titulo">
+        <div class="card-head"><h2 id="curva-titulo">Curva de rendimientos</h2><span class="muted" id="curva-sub"></span></div>
+        <p class="curva-nota" id="curva-nota">Cargando flujos de fondos…</p>
+        <div class="curvas" id="curvas"></div>
+        <p class="pie">TIR efectiva anual con todos los pagos futuros de cada bono (cupones y amortizaciones), sobre el precio de cierre, con liquidación al día hábil siguiente. CER: tasa real, por encima del ajuste por inflación (el CER de 10 días hábiles antes de cada fecha). Dólar linked: tasa sobre el A3500. Hard dollar: tasa en dólares sobre el precio en MEP. Tasa directa = (1 + TIR)<sup>días/365</sup> − 1: lo que rinde el bono hasta el vencimiento si los cupones y amortizaciones se reinvierten a la misma TIR. TNA = directa × 365 ÷ días: la tasa lineal que, multiplicada por los días, da esa misma directa. Valor de la tonelada al vencimiento = valor de hoy (pizarra en pesos, o pizarra ÷ A3500, o pizarra ÷ MEP) × (1 + directa).</p>
+    </section>
     <div class="fila">
         <section class="card bonos" aria-labelledby="bonos-titulo">
             <div class="card-head"><h2 id="bonos-titulo">En bonos soberanos</h2><span class="muted">Nominales (VN) que compra 1 tonelada · variación del mes · último mes</span></div>
@@ -275,6 +300,99 @@ const Calc = {
     },
 };
 window.CTXGranos = Calc;
+
+// ── Curva de rendimientos (cálculo puro): window.CTXCurva ──────────
+// TIR de cada bono con sus pagos futuros (bonos_flujos) y lo que valdría 1 t
+// al vencimiento de cada uno: valor de hoy × (1 + tasa directa).
+const Curva = {
+    // Feriados nacionales con el mercado cerrado (los días «no laborables» con fines turísticos no lo
+    // cierran). Se completa cada año: un feriado que falta corre un día la liquidación o el rezago del CER.
+    FERIADOS: new Set([
+        '2026-01-01', '2026-02-16', '2026-02-17', '2026-03-24', '2026-04-02', '2026-04-03', '2026-05-01', '2026-05-25',
+        '2026-06-15', '2026-07-09', '2026-08-17', '2026-10-12', '2026-11-23', '2026-12-08', '2026-12-25',
+        '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-24', '2027-03-26', '2027-04-02', '2027-05-25', '2027-06-21',
+        '2027-07-09', '2027-08-16', '2027-10-11', '2027-12-08', '2027-12-25',
+    ]),
+    sumarDias(iso, n) { return new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); },
+    dias(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); },
+    esHabil(iso) { const w = new Date(iso + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6 && !Curva.FERIADOS.has(iso); },
+    habilSiguiente(iso) { let d = Curva.sumarDias(iso, 1); while (!Curva.esHabil(d)) d = Curva.sumarDias(d, 1); return d; },
+    restarHabiles(iso, n) { let d = iso; while (n > 0) { d = Curva.sumarDias(d, -1); if (Curva.esHabil(d)) n--; } return d; },
+    // Valor de una serie diaria ([[fecha, valor]] ordenada) en una fecha. Si ese día no está cargado, interpola
+    // en forma geométrica entre el dato anterior y el siguiente (el CER crece a tasa diaria constante).
+    valorEn(serie, iso) {
+        let a = null, b = null;
+        for (const [f, v] of serie) { if (f <= iso) a = [f, v]; if (f >= iso && !b) b = [f, v]; }
+        if (a && a[0] === iso) return a[1];
+        if (!a || !b) return null;
+        return a[1] * Math.pow(b[1] / a[1], Curva.dias(a[0], iso) / Curva.dias(a[0], b[0]));
+    },
+    // TIR efectiva anual, ACT/365: precio = Σ monto / (1 + y)^(días / 365). Con flujos positivos el valor
+    // presente baja con la tasa: hay una sola raíz y la bisección la encuentra siempre.
+    tir(precio, flujos) {
+        const vp = y => flujos.reduce((s, f) => s + f.monto / Math.pow(1 + y, f.d / 365), 0);
+        let lo = -0.95, hi = 20;
+        if (!(precio > 0) || vp(lo) < precio || vp(hi) > precio) return null;
+        for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (vp(m) > precio) lo = m; else hi = m; }
+        return (lo + hi) / 2;
+    },
+    // Rendimiento de un bono desde su último cierre.
+    //  familia: fija (pesos), cer (real sobre CER), linked (dólar A3500), hard (dólar MEP).
+    //  precio: por 100 VN, en la moneda en que cotiza (pesos, o dólares las especies D).
+    //  flujos: [{fecha, monto}] por 100 VN en la unidad de la familia (ver bonos_flujos).
+    //  Liquidación T+1. CER del valor técnico: el de 10 días hábiles antes de la liquidación.
+    bono({ familia, precio, fechaPrecio, flujos, cerBase, a3500, cer }) {
+        const s = Curva.habilSiguiente(fechaPrecio);
+        const futuros = flujos.filter(f => f.fecha > s).sort((x, y) => (x.fecha < y.fecha ? -1 : 1));
+        if (!futuros.length) return { motivo: 'sin pagos futuros' };
+        let p = precio, k = 1;
+        if (familia === 'linked') {
+            if (!(a3500 > 0)) return { motivo: 'falta el A3500 del día' };
+            p = precio / a3500;
+        } else if (familia === 'cer') {
+            const c = cer ? Curva.valorEn(cer, Curva.restarHabiles(s, 10)) : null;
+            if (!(cerBase > 0)) return { motivo: 'falta la base CER' };
+            if (!(c > 0)) return { motivo: 'falta el CER' };
+            k = c / cerBase;   // valor técnico por unidad de VN, en pesos de hoy
+        }
+        const T = futuros[futuros.length - 1].fecha;
+        const dias = Curva.dias(s, T);
+        const y = Curva.tir(p, futuros.map(f => ({ d: Curva.dias(s, f.fecha), monto: f.monto * k })));
+        if (y === null || dias <= 0) return { motivo: 'la TIR no converge' };
+        const directa = Math.pow(1 + y, dias / 365) - 1;
+        return { s, T, dias, tir: y, directa, tna: directa * 365 / dias };
+    },
+};
+window.CTXCurva = Curva;
+
+// datos: { cot: filas de v_bonos_cotizaciones, flujos: filas de bonos_flujos, inst: [{especie, cer_base}],
+//          a3500: {fecha: valor}, cer: [[fecha, valor]] }. Usa el último cierre de cada bono activo.
+Calc.curva = function (datos) {
+    const ultimo = {};
+    for (const r of datos.cot || []) if (r.estado === 'activo' && (!ultimo[r.especie] || r.fecha > ultimo[r.especie].fecha)) ultimo[r.especie] = r;
+    const flujos = {};
+    for (const f of datos.flujos || []) (flujos[f.especie] = flujos[f.especie] || []).push({ fecha: f.fecha, monto: Number(f.interes) + Number(f.amortizacion) });
+    const base = {};
+    for (const i of datos.inst || []) base[i.especie] = i.cer_base == null ? null : Number(i.cer_base);
+    const fechasA = Object.keys(datos.a3500 || {}).sort();
+    const a3500Del = f => {   // el del día; si falta, el último de hasta 5 días antes
+        for (let k = fechasA.length - 1; k >= 0; k--) if (fechasA[k] <= f) return Curva.dias(fechasA[k], f) <= 5 ? datos.a3500[fechasA[k]] : null;
+        return null;
+    };
+    const bonos = [], omitidos = [];
+    let fecha = null;
+    for (const r of Object.values(ultimo)) {
+        const fl = flujos[r.especie];
+        if (!fl || !fl.length) { omitidos.push({ especie: r.especie, familia: r.familia, motivo: 'sin condiciones cargadas' }); continue; }
+        const res = Curva.bono({ familia: r.familia, precio: Number(r.cierre_original), fechaPrecio: r.fecha, flujos: fl,
+            cerBase: base[r.especie], a3500: a3500Del(r.fecha), cer: datos.cer || [] });
+        if (res.motivo) { omitidos.push({ especie: r.especie, familia: r.familia, motivo: res.motivo }); continue; }
+        bonos.push({ especie: r.especie, familia: r.familia, vencimiento: r.vencimiento, fechaPrecio: r.fecha, ...res });
+        if (!fecha || r.fecha > fecha) fecha = r.fecha;
+    }
+    bonos.sort((a, b) => a.dias - b.dias || a.especie.localeCompare(b.especie));
+    return { fecha, bonos, omitidos };
+};
 
 // ── Macro BCRA (compacto) ───────────────────────────────────────────
 const MACRO = {
@@ -402,10 +520,134 @@ function pintarGrano() {
             + `<svg class="barra" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><rect x="${x.toFixed(1)}" y="2" width="${w.toFixed(1)}" height="8" fill="${c}"></rect><line x1="100" y1="0" x2="100" y2="12" stroke="rgba(220,232,245,.35)" stroke-width="1" vector-effect="non-scaling-stroke"></line></svg>`
             + `<span class="delta" style="font-size:12px;color:${c}">${pct(r.v)}</span></li>`;
     }).join('');
+    pintarCurva();
+}
+
+// ── Curva: dibujo ───────────────────────────────────────────────────
+const CURVA_FAM = [
+    { id: 'fija', titulo: 'Tasa fija', sub: 'Rinde en pesos nominales.', hoy: g => g.vP,
+      fmtHoy: v => '$ ' + fmt(v, 0), corto: v => '$ ' + fmt(v, 0), largo: v => '$ ' + fmt(v, 0) },
+    { id: 'cer', titulo: 'CER', sub: 'Tasa real: al valor del vencimiento se le suma la inflación (CER) del período.', hoy: g => g.vP,
+      fmtHoy: v => '$ ' + fmt(v, 0), corto: v => '$ ' + fmt(v, 0) + ' + CER', largo: v => '$ ' + fmt(v, 0) + ' + CER' },
+    { id: 'linked', titulo: 'Dólar linked', sub: 'Rinde sobre el dólar oficial A3500 y paga en pesos.', hoy: g => g.vA,
+      fmtHoy: v => 'US$ ' + fmt(v, 1), corto: v => 'US$ ' + fmt(v, 0), largo: v => 'US$ ' + fmt(v, 1) },
+    { id: 'hard', titulo: 'Hard dollar', sub: 'Rinde en dólares MEP, con cupones y amortizaciones.', hoy: g => g.vM,
+      fmtHoy: v => 'US$ ' + fmt(v, 1), corto: v => 'US$ ' + fmt(v, 0), largo: v => 'US$ ' + fmt(v, 1) },
+];
+const tasa = v => (v < 0 ? '−' : '') + fmt(Math.abs(v) * 100, 1) + '%';
+function pasoRedondo(x) { const e = Math.pow(10, Math.floor(Math.log10(x))); const f = x / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; }
+let _medir = null;
+function anchoTexto(txt, px, peso) {
+    try {
+        _medir = _medir || document.createElement('canvas').getContext('2d');
+        _medir.font = `${peso || 400} ${px}px 'DM Sans', sans-serif`;
+        return _medir.measureText(txt).width;
+    } catch (e) { return txt.length * px * 0.58; }
+}
+
+// Gráfico de una familia: eje X días al vencimiento, eje Y TIR. Al lado de cada punto, el bono,
+// su TIR y lo que valdría la tonelada a su vencimiento. Las etiquetas que se pisan se corren hacia abajo.
+function svgCurva(bonos, ancho, valorTxt, titulo) {
+    const W = Math.max(260, Math.round(ancho)), H = 236, fs = W < 420 ? 10 : 11;
+    const m = { l: 38, r: 8, t: 12, b: 24 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const maxD = Math.max(...bonos.map(b => b.dias));
+    const pasoX = [30, 60, 90, 180, 365, 730].find(p => maxD / p <= 5) || 730;
+    const xMax = Math.max(pasoX, Math.ceil(maxD * 1.03 / pasoX) * pasoX);
+    const X = d => m.l + d / xMax * pw;
+    // Los bonos de menos de 30 días no estiran la escala: su TIR anualizada es muy volátil.
+    const largos = bonos.filter(b => b.dias >= 30);
+    const ys = (largos.length >= 2 ? largos : bonos).map(b => b.tir);
+    const yMin = Math.min(...ys);
+    let hi = Math.max(0.01, ...ys);
+    // Si todas las tasas son positivas y están juntas (por ejemplo, 26% a 33%), el eje no arranca en cero.
+    let lo = yMin < 0 ? yMin : (yMin > 0.5 * hi ? yMin - (hi - yMin) * 0.8 : 0);
+    const paso = pasoRedondo((hi - lo) / 4);
+    lo = Math.floor(lo / paso - (lo < 0 ? 0.3 : 0)) * paso;
+    hi = Math.ceil(hi / paso + 0.3) * paso;
+    const Y = v => m.t + (1 - (Math.min(Math.max(v, lo), hi) - lo) / (hi - lo)) * ph;
+    let s = `<svg class="curva-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc('Curva de rendimientos ' + titulo)}">`;
+    for (let v = lo; v <= hi + paso / 1000; v += paso) {
+        const y = Y(v).toFixed(1), cero = Math.abs(v) < paso / 1000;
+        s += `<line x1="${m.l}" y1="${y}" x2="${W - m.r}" y2="${y}" stroke="rgba(255,255,255,${cero ? 0.28 : 0.07})"></line>`
+           + `<text x="${m.l - 6}" y="${(+y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#9fb3c8">${tasa(cero ? 0 : v).replace(',0%', '%')}</text>`;
+    }
+    for (let d = 0; d <= xMax; d += pasoX) {
+        const x = X(d).toFixed(1);
+        const et = d === 0 ? 'hoy' : pasoX < 365 ? Math.round(d / 30) + ' m' : Math.round(d / 365) + ' a';
+        const ancla = d === 0 ? 'start' : X(d) > W - m.r - 14 ? 'end' : 'middle';
+        s += `<line x1="${x}" y1="${m.t + ph}" x2="${x}" y2="${m.t + ph + 4}" stroke="rgba(255,255,255,.25)"></line>`
+           + `<text x="${x}" y="${H - 6}" text-anchor="${ancla}" font-size="10" fill="#9fb3c8">${et}</text>`;
+    }
+    const pts = bonos.map(b => ({ b, x: X(b.dias), y: Y(b.tir), fuera: b.tir > hi ? '↑' : b.tir < lo ? '↓' : '' }));
+    s += `<polyline points="${pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ')}" fill="none" stroke="rgba(240,202,96,.5)" stroke-width="1.5" stroke-dasharray="4 3"></polyline>`;
+    const labs = pts.map(p => {
+        const t1 = p.b.especie, t2 = ` ${p.fuera}${tasa(p.b.tir)} `, t3 = '→ ' + valorTxt(p.b);
+        const w = anchoTexto(t1, fs, 700) + anchoTexto(t2, fs) + anchoTexto(t3, fs, 600) + 2;
+        const der = p.x + 8 + w <= W - m.r || p.x - 8 - w < 0;
+        const x0 = der ? p.x + 7 : p.x - 7 - w;
+        return { p, t1, t2, t3, der, x0, x1: x0 + w };
+    }).sort((a, b) => a.p.y - b.p.y);
+    const puestas = [];
+    for (const l of labs) {
+        let yb = l.p.y + fs * 0.35;
+        for (let k = 0; k < 40; k++) {
+            const c = puestas.find(o => o.x0 < l.x1 + 4 && l.x0 < o.x1 + 4 && Math.abs(o.yb - yb) < fs + 3);
+            if (!c) break;
+            yb = c.yb + fs + 3;
+        }
+        l.yb = Math.min(yb, m.t + ph - 3);
+        puestas.push(l);
+    }
+    for (const l of labs) {
+        if (Math.abs(l.yb - fs * 0.35 - l.p.y) > 4) s += `<line x1="${l.p.x.toFixed(1)}" y1="${l.p.y.toFixed(1)}" x2="${(l.der ? l.x0 - 2 : l.x1 + 2).toFixed(1)}" y2="${(l.yb - fs * 0.35).toFixed(1)}" stroke="rgba(255,255,255,.25)"></line>`;
+        s += `<text x="${(l.der ? l.x0 : l.x1).toFixed(1)}" y="${l.yb.toFixed(1)}" text-anchor="${l.der ? 'start' : 'end'}" font-size="${fs}" paint-order="stroke" stroke="#152f48" stroke-width="3" stroke-linejoin="round">`
+           + `<tspan font-weight="700" fill="#ffffff">${esc(l.t1)}</tspan><tspan fill="${l.p.b.tir < 0 ? '#f07a5a' : '#dce8f5'}">${esc(l.t2)}</tspan>`
+           + `<tspan font-weight="600" fill="#f0ca60">${esc(l.t3)}</tspan></text>`;
+    }
+    for (const p of pts) s += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="#f0ca60" stroke="#0d2035" stroke-width="1.5"></circle>`;
+    return s + '</svg>';
+}
+
+function pintarCurva() {
+    const cont = document.getElementById('curvas');
+    if (!G || !G.curva) return;
+    const C = G.curva, g = G.granos[granoActual], nombre = g.nombre.toLowerCase();
+    document.getElementById('curva-sub').textContent = C.fecha ? `Cierres al ${fechaLarga(C.fecha)} · liquidación ${fechaCorta(Curva.habilSiguiente(C.fecha))}` : '';
+    document.getElementById('curva-nota').textContent = `En dorado, lo que valdría 1 t de ${nombre} al vencimiento de cada bono si hoy se vendiera a pizarra y se pasara a ese bono: valor de hoy × (1 + tasa directa). Es el valor corriente del grano llevado a la tasa del bono, no un pronóstico de su precio.`;
+    cont.innerHTML = CURVA_FAM.map(f => {
+        const bonos = C.bonos.filter(b => b.familia === f.id);
+        const sin = C.omitidos.filter(o => o.familia === f.id);
+        const v = f.hoy(g), hoy = v ? v.fin : null;
+        const est = f.id === 'fija' || f.id === 'cer' ? (g.est[g.pz.length - 1] ? ' (E)' : '') : '';
+        const filas = bonos.map(b => `<tr><td><b>${esc(b.especie)}</b>${b.fechaPrecio < C.fecha ? `<span>cierre ${fechaCorta(b.fechaPrecio)}</span>` : ''}</td>`
+            + `<td class="opc">${fechaLarga(b.vencimiento)}</td><td>${b.dias}</td><td style="color:${b.tir < 0 ? 'var(--rojo-l)' : 'inherit'}">${tasa(b.tir)}</td>`
+            + `<td class="opc">${tasa(b.tna)}</td><td class="opc">${tasa(b.directa)}</td><td class="valor">${hoy ? f.largo(hoy * (1 + b.directa)) : 's/d'}</td></tr>`).join('');
+        return `<div class="curva-fam"><div class="curva-head"><h3>${f.titulo}</h3><span class="curva-hoy">1 t de ${nombre} hoy: <b>${hoy ? f.fmtHoy(hoy) + est : 's/d'}</b></span></div>`
+            + `<div class="curva-sub">${f.sub}</div><div class="curva-graf" data-fam="${f.id}"></div>`
+            + (bonos.length ? `<div class="tabla-scroll"><table class="curva-tabla"><thead><tr><th>Bono</th><th class="opc">Vence</th><th>Días</th><th>TIR</th><th class="opc">TNA</th><th class="opc">Directa</th><th>1 t al vto.</th></tr></thead><tbody>${filas}</tbody></table></div>` : '')
+            + (sin.length ? `<div class="vacio">Sin TIR: ${sin.map(o => `${esc(o.especie)} (${esc(o.motivo)})`).join(', ')}.</div>` : '')
+            + '</div>';
+    }).join('');
+    cont.querySelectorAll('.curva-graf').forEach(el => {
+        const f = CURVA_FAM.find(x => x.id === el.dataset.fam);
+        const bonos = C.bonos.filter(b => b.familia === f.id);
+        const v = f.hoy(g), hoy = v ? v.fin : null;
+        el.innerHTML = bonos.length
+            ? svgCurva(bonos, el.clientWidth || 520, b => (hoy ? f.corto(hoy * (1 + b.directa)) : 's/d'), f.titulo)
+            : '<div class="vacio">Sin bonos con condiciones cargadas.</div>';
+    });
+}
+
+let _resize = null;
+window.addEventListener('resize', () => { clearTimeout(_resize); _resize = setTimeout(pintarCurva, 150); });
+
+function errorCurva(msg) {
+    document.getElementById('curva-nota').innerHTML = `<span class="error">${esc(msg)}</span>`;
 }
 
 function errorGranos(msg) {
     document.getElementById('ventana').innerHTML = `<span class="error">${esc(msg)}</span>`;
+    errorCurva(msg);   // sin granos ni cierres no hay curva: que no quede en «Cargando…»
 }
 
 // La API devuelve hasta 1000 filas por pedido: se pide por páginas para que,
@@ -422,11 +664,13 @@ async function todas(armar) {
 
 async function cargar() {
     const desde = new Date(Date.now() - 50 * 86400000).toISOString().slice(0, 10);
-    const [lat, piz, ser, cot] = await Promise.all([
+    const [lat, piz, ser, cot, flu, ins] = await Promise.all([
         sb.from('bcra_latest_valores').select('codigo,fecha,valor').order('display_order', { ascending: true }),
         sb.from('bcr_pizarra').select('fecha_mercado,producto,precio_ars,es_estimado,sin_cotizacion').in('producto', ['Soja', 'Trigo', 'Maiz']).gte('fecha_mercado', desde).order('fecha_mercado', { ascending: true }),
-        sb.from('bcra_series').select('id,codigo').in('codigo', ['tc_mayorista', 'dolar_mep']),
-        todas(() => sb.from('v_bonos_cotizaciones').select('fecha,especie,familia,vencimiento,estado,cierre_pesos_100vn').eq('estado', 'activo').gte('fecha', desde).order('fecha', { ascending: true }).order('especie', { ascending: true })),
+        sb.from('bcra_series').select('id,codigo').in('codigo', ['tc_mayorista', 'dolar_mep', 'cer']),
+        todas(() => sb.from('v_bonos_cotizaciones').select('fecha,especie,familia,vencimiento,estado,moneda_cotizacion,cierre_original,cierre_pesos_100vn').eq('estado', 'activo').gte('fecha', desde).order('fecha', { ascending: true }).order('especie', { ascending: true })),
+        sb.from('bonos_flujos').select('especie,fecha,interes,amortizacion').order('fecha', { ascending: true }),
+        sb.from('bonos_instrumentos').select('especie,cer_base').eq('estado', 'activo'),
     ]);
 
     let ultimo = null;
@@ -438,17 +682,22 @@ async function cargar() {
     for (const s of ser.data || []) ids[s.id] = s.codigo;
     const obs = await sb.from('bcra_observaciones').select('serie_id,fecha,valor').in('serie_id', Object.keys(ids)).gte('fecha', desde).order('fecha', { ascending: true });
     if (obs.error) return errorGranos('No se pudieron cargar los tipos de cambio: ' + obs.error.message);
-    const a3500 = {}, mep = {};
+    const a3500 = {}, mep = {}, cer = [];
     for (const o of obs.data || []) {
         const v = Number(o.valor);
         if (!(v > 0)) continue;
-        if (ids[o.serie_id] === 'tc_mayorista') a3500[o.fecha] = v; else mep[o.fecha] = v;
+        const cod = ids[o.serie_id];
+        if (cod === 'tc_mayorista') a3500[o.fecha] = v;
+        else if (cod === 'dolar_mep') mep[o.fecha] = v;
+        else if (cod === 'cer') cer.push([o.fecha, v]);
     }
     G = Calc.granos({ pizarra: piz.data || [], a3500, mep, cot: cot.data || [] });
     if (!G) return errorGranos('Todavía no hay pizarra cargada para el último mes.');
     document.getElementById('ventana').textContent = `Variación del mes: cierre del ${fechaLarga(G.fin)} contra el del ${fechaLarga(G.ini)}`;
     document.getElementById('meta-contra').textContent = fechaLarga(G.ini);
     document.getElementById('meta-ultimo').textContent = fechaLarga([ultimo, G.fin].filter(Boolean).sort().pop());
+    if (flu.error || ins.error) errorCurva('No se pudieron cargar los flujos de fondos: ' + (flu.error || ins.error).message);
+    else G.curva = Calc.curva({ cot: cot.data || [], flujos: flu.data || [], inst: ins.data || [], a3500, cer });
     pintarGrano();
 }
 

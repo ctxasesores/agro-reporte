@@ -703,8 +703,9 @@ tr:hover td { background:#f9faf6; }
 
       <div class="tool-panel">
         <div style="font-size:15px;font-weight:700;margin-bottom:4px">Bonos que sigue el panel</div>
-        <div style="font-size:12px;color:var(--gris);margin-bottom:12px">Pausar un bono lo saca del panel y de las alertas sin perder su historia. Los vencidos salen solos.</div>
+        <div style="font-size:12px;color:var(--gris);margin-bottom:12px">Pausar un bono lo saca del panel y de las alertas sin perder su historia. Los vencidos salen solos. «Condiciones» son los pagos futuros (cupones y amortizaciones) con los que el panel calcula la curva de rendimientos: un bono sin condiciones se muestra, pero no entra en la curva.</div>
         <div id="bonos-instrumentos"><div class="tool-empty">Cargando…</div></div>
+        <div id="bonos-editor"></div>
       </div>
 
       <div class="tool-panel">
@@ -2774,10 +2775,11 @@ function mostrarToast(id, msg, type) {
     salto_precio:   ['Salto de precio', 'badge-pend'],
     sugerencia:     ['Sugerencia', 'badge-conf'],
     proceso:        ['Falla del proceso', 'badge-rech'],
+    sin_flujos:     ['Sin condiciones', 'badge-pend'],
   };
   const BONOS_FAMILIAS = { fija: 'Tasa fija', cer: 'CER', linked: 'Dólar linked', hard: 'Hard dollar' };
   const BONOS_ESTADOS = { activo: 'badge-conf', pausado: 'badge-pend', vencido: 'badge-rech' };
-  let _bonosAlertas = [], _bonosInst = [];
+  let _bonosAlertas = [], _bonosInst = [], _bonosFlujos = {};
 
   const bonosFecha = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—';
   const bonosHora  = ts => ts ? new Date(ts).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -2801,13 +2803,14 @@ function mostrarToast(id, msg, type) {
     const contC = document.getElementById('bonos-corridas');
     if (!contA) return;
     const desde = new Date(Date.now() - 12 * 86400000).toISOString().slice(0, 10);
-    const [al, ins, cot, cor] = await Promise.all([
+    const [al, ins, cot, cor, flu] = await Promise.all([
       sb.from('bonos_alertas').select('id,tipo,especie,detalle,datos,created_at').eq('estado', 'abierta').order('created_at', { ascending: false }),
-      sb.from('bonos_instrumentos').select('especie,familia,emisor,moneda_cotizacion,vencimiento,vencimiento_aproximado,horizonte,estado,orden,notas'),
+      sb.from('bonos_instrumentos').select('especie,familia,emisor,moneda_cotizacion,vencimiento,vencimiento_aproximado,horizonte,estado,orden,notas,cer_base'),
       sb.from('bonos_cotizaciones').select('especie,fecha,cierre_original,cierre_pesos_100vn,moneda_cotizacion').gte('fecha', desde).order('fecha', { ascending: false }),
       sb.from('bonos_corridas').select('id,inicio,fin,fecha_rueda,ok,modo,resumen').order('inicio', { ascending: false }).limit(10),
+      sb.from('bonos_flujos').select('especie,fecha,interes,amortizacion').order('fecha', { ascending: true }),
     ]);
-    const err = al.error || ins.error || cot.error || cor.error;
+    const err = al.error || ins.error || cot.error || cor.error || flu.error;
     if (err) {
       contA.innerHTML = `<div class="tool-empty">No se pudo leer: ${esc(err.message)}</div>`;
       contI.innerHTML = contC.innerHTML = '';
@@ -2817,6 +2820,8 @@ function mostrarToast(id, msg, type) {
     _bonosInst = (ins.data || []).sort((a, b) => orden.indexOf(a.familia) - orden.indexOf(b.familia)
       || String(a.vencimiento).localeCompare(String(b.vencimiento)) || a.especie.localeCompare(b.especie));
     _bonosAlertas = al.data || [];
+    _bonosFlujos = {};
+    for (const f of flu.data || []) (_bonosFlujos[f.especie] = _bonosFlujos[f.especie] || []).push(f);
     const indice = especie => _bonosInst.findIndex(b => b.especie === especie);
 
     // Alertas abiertas
@@ -2835,6 +2840,9 @@ function mostrarToast(id, msg, type) {
                        + `<button class="btn-sm btn-rechazar" onclick="marcarAlertaBonos(${Number(a.id)},'descartada')">Descartar</button>`;
             }
             const k = a.especie ? indice(a.especie) : -1;
+            if (a.tipo === 'sin_flujos' && k >= 0) {
+              acciones = `<button class="btn-sm btn-aprobar" onclick="abrirEditorBonos(${k})">Cargar condiciones</button> ` + acciones;
+            }
             if (a.tipo === 'sin_cotizacion' && k >= 0 && _bonosInst[k].estado === 'activo') {
               acciones = `<button class="btn-sm btn-rechazar" onclick="pausarBono(${k},${Number(a.id)})">Pausar bono</button> ` + acciones;
             }
@@ -2854,25 +2862,28 @@ function mostrarToast(id, msg, type) {
     const diasA = f => Math.round((Date.parse(f + 'T00:00:00Z') - Date.parse(hoy + 'T00:00:00Z')) / 86400000);
     contI.innerHTML = !_bonosInst.length
       ? '<div class="tool-empty">No hay bonos cargados.</div>'
-      : '<div class="table-wrap"><table class="data-table"><thead><tr><th>Bono</th><th>Familia</th><th>Emisor</th><th>Vencimiento</th><th>Días</th><th>Tramo</th><th>Estado</th><th>Último cierre (por 100 VN)</th><th></th></tr></thead><tbody>'
+      : '<div class="table-wrap"><table class="data-table"><thead><tr><th>Bono</th><th>Familia</th><th>Vencimiento</th><th>Días</th><th>Estado</th><th>Último cierre</th><th>Condiciones</th><th></th></tr></thead><tbody>'
         + _bonosInst.map((b, i) => {
             const u = ultimo[b.especie];
             const cierre = !u ? '—'
-              : `${bonosFecha(u.fecha).slice(0, 5)} · ${u.moneda_cotizacion === 'USD' ? 'US$ ' + bonosNum(u.cierre_original, 2) + ' = ' : ''}$ ${bonosNum(u.cierre_pesos_100vn, 0)}`;
+              : `${u.moneda_cotizacion === 'USD' ? 'US$ ' + bonosNum(u.cierre_original, 2) : '$ ' + bonosNum(u.cierre_original, 2)} <span style="color:var(--gris)">· ${bonosFecha(u.fecha).slice(0, 5)}</span>`;
             const dd = diasA(b.vencimiento);
             const acc = b.estado === 'activo' ? `<button class="btn-sm btn-editar" onclick="pausarBono(${i})">Pausar</button>`
                       : b.estado === 'pausado' ? `<button class="btn-sm btn-aprobar" onclick="reactivarBono(${i})">Reactivar</button>` : '';
-            const fecha = b.estado !== 'vencido' ? ` <button class="btn-sm btn-editar" onclick="editarVencimientoBono(${i})" title="Corregir la fecha de vencimiento">Fecha</button>` : '';
+            const fl = _bonosFlujos[b.especie] || [];
+            const faltaBase = b.familia === 'cer' && !(Number(b.cer_base) > 0);
+            const cond = !fl.length ? '<span style="color:var(--rojo);font-weight:600">faltan</span>'
+              : `${fl.length} pago${fl.length > 1 ? 's' : ''}${faltaBase ? ' · <span style="color:var(--rojo);font-weight:600">falta base CER</span>' : ''}`;
+            const btnCond = b.estado !== 'vencido' ? ` <button class="btn-sm btn-editar" onclick="abrirEditorBonos(${i})" title="Vencimiento, pagos futuros y base CER">Condiciones</button>` : '';
             return `<tr${b.estado !== 'activo' ? ' style="opacity:.6"' : ''}>
               <td style="font-weight:700;white-space:nowrap" title="${esc(b.notas || '')}">${esc(b.especie)}</td>
-              <td>${esc(BONOS_FAMILIAS[b.familia] || b.familia)}</td>
-              <td>${esc(b.emisor)}</td>
+              <td style="white-space:nowrap">${esc(BONOS_FAMILIAS[b.familia] || b.familia)}<div style="font-size:11px;color:var(--gris)">${esc(b.emisor)}${b.horizonte ? ' · tramo ' + esc(b.horizonte) : ''}</div></td>
               <td style="white-space:nowrap">${bonosFecha(b.vencimiento)}${b.vencimiento_aproximado ? ' <span style="font-size:11px;color:var(--gris)">aprox.</span>' : ''}</td>
               <td style="${b.estado === 'activo' && dd <= 30 ? 'color:var(--rojo);font-weight:700' : ''}">${b.estado === 'vencido' ? '—' : dd}</td>
-              <td>${esc(b.horizonte || '—')}</td>
               <td><span class="${BONOS_ESTADOS[b.estado] || 'badge-pend'}">${esc(b.estado)}</span></td>
               <td style="font-size:12px;white-space:nowrap">${cierre}</td>
-              <td style="white-space:nowrap">${acc}${fecha}</td></tr>`;
+              <td style="font-size:12px;white-space:nowrap">${cond}</td>
+              <td style="white-space:nowrap">${acc}${btnCond}</td></tr>`;
           }).join('')
         + '</tbody></table></div>';
 
@@ -2954,8 +2965,10 @@ function mostrarToast(id, msg, type) {
     const { error } = await sb.from('bonos_instrumentos').insert(fila);
     if (error) { bonosEstado('✗ No se pudo incorporar: ' + error.message); return; }
     await cerrarAlertaBonos(id, 'resuelta');
-    bonosEstado(`✓ ${d.especie} incorporado. Su cierre se guarda desde la próxima rueda; el panel lo muestra con dos ruedas cargadas y lo suma al ranking del mes cuando tenga el mes completo.`);
-    cargarBonos();
+    await cargarBonos();
+    bonosEstado(`✓ ${d.especie} incorporado. Su cierre se guarda desde la próxima rueda; el panel lo muestra con dos ruedas cargadas y lo suma al ranking del mes cuando tenga el mes completo. Falta cargar sus condiciones para que entre en la curva de rendimientos.`);
+    const k = _bonosInst.findIndex(b => b.especie === d.especie);
+    if (k >= 0) abrirEditorBonos(k);
   }
 
   async function cambiarEstadoBono(i, estado, alertaId) {
@@ -2986,17 +2999,160 @@ function mostrarToast(id, msg, type) {
     cambiarEstadoBono(i, 'activo');
   }
 
-  async function editarVencimientoBono(i) {
+
+  // ── Condiciones de un bono: pagos futuros (bonos_flujos) y, en los CER, la base ──
+  // Las mismas unidades que usa el panel para la TIR: por cada 100 VN originales,
+  // fija en pesos, CER en VN sin ajustar, linked y hard en dólares.
+  const BONOS_AYUDA = {
+    fija:   'Tasa fija (LECAP o BONCAP): una línea con la fecha de vencimiento y el valor de pago por 100 VN, separado en interés y amortización. Ejemplo: 29/01/2027;11,68;100',
+    cer:    'CER: una línea con la fecha de pago y 100 de amortización (el capital sin ajustar); el ajuste lo pone la base CER. Ejemplo: 29/01/2027;0;100',
+    linked: 'Dólar linked: una línea con la fecha de pago y 100 de amortización (dólares por 100 VN). Ejemplo: 15/01/2027;0;100',
+    hard:   'Hard dollar: todos los cupones y amortizaciones futuros, en dólares por 100 VN originales, como figuran en el flujo de fondos del bono. Ejemplo: 30/12/2026;0,50;0',
+  };
+  // Feriados con el mercado cerrado: la misma lista que el panel (dashboard_bcra.html, Curva.FERIADOS).
+  const BONOS_FERIADOS = new Set([
+    '2026-01-01', '2026-02-16', '2026-02-17', '2026-03-24', '2026-04-02', '2026-04-03', '2026-05-01', '2026-05-25',
+    '2026-06-15', '2026-07-09', '2026-08-17', '2026-10-12', '2026-11-23', '2026-12-08', '2026-12-25',
+    '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-24', '2027-03-26', '2027-04-02', '2027-05-25', '2027-06-21',
+    '2027-07-09', '2027-08-16', '2027-10-11', '2027-12-08', '2027-12-25',
+  ]);
+  const bonosMasDias = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const bonosHabil = iso => { const w = new Date(iso + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6 && !BONOS_FERIADOS.has(iso); };
+  function bonosNumero(t) {
+    const x = String(t == null ? '' : t).trim().replace(/\s/g, '');
+    if (x === '') return 0;
+    return Number(x.includes(',') ? x.replace(/\./g, '').replace(',', '.') : x);
+  }
+  function bonosLeerFecha(t) {
+    const x = String(t).trim();
+    let m = x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const iso = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : (/^\d{4}-\d{2}-\d{2}$/.test(x) ? x : null);
+    return iso && !isNaN(Date.parse(iso + 'T00:00:00Z')) && new Date(iso + 'T00:00:00Z').toISOString().slice(0, 10) === iso ? iso : null;
+  }
+  let _bonosEditor = null;
+
+  function abrirEditorBonos(i) {
     const b = _bonosInst[i];
+    const cont = document.getElementById('bonos-editor');
+    if (!b || !cont) return;
+    _bonosEditor = b.especie;
+    const dec = v => Number(v).toLocaleString('es-AR', { maximumFractionDigits: 6, useGrouping: false });
+    const fl = _bonosFlujos[b.especie] || [];
+    const texto = fl.length
+      ? fl.map(f => `${bonosFecha(f.fecha)};${dec(f.interes)};${dec(f.amortizacion)}`).join('\n')
+      : (b.familia === 'hard' ? '' : `${bonosFecha(b.vencimiento)};${b.familia === 'fija' ? '' : '0'};100`);
+    cont.innerHTML = `<div style="margin-top:16px;padding:16px;border:1px solid var(--crema-dd);border-radius:10px;background:var(--crema)">
+        <div style="font-size:15px;font-weight:700">Condiciones de ${esc(b.especie)} <span style="font-weight:400;color:var(--gris)">· ${esc(BONOS_FAMILIAS[b.familia] || b.familia)}</span></div>
+        <div style="font-size:12px;color:var(--gris);margin:6px 0 10px;line-height:1.5">${esc(BONOS_AYUDA[b.familia] || '')}<br>Pagos futuros por cada 100 VN originales: <b>fecha;interés;amortización</b>, una línea por pago. Fuente sugerida: el «Flujo de fondos» de la ficha del bono (por ejemplo, en Rava); verificalo contra las condiciones de emisión.</div>
+        <label class="modal-label" for="be-venc">Vencimiento</label>
+        <input id="be-venc" type="date" class="modal-input" style="max-width:190px;display:block;margin:4px 0 ${b.vencimiento_aproximado ? '4px' : '10px'}" value="${esc(b.vencimiento)}">
+        ${b.vencimiento_aproximado ? '<div style="font-size:12px;color:var(--gris);margin-bottom:10px">Es una fecha aproximada: confirmala o corregila con el flujo de fondos. Al guardar queda como fecha confirmada.</div>' : ''}
+        <label class="modal-label" for="be-flujos">Pagos futuros</label>
+        <textarea id="be-flujos" class="modal-input" rows="${Math.min(14, Math.max(4, fl.length + 1))}" style="font-family:ui-monospace,Menlo,monospace;font-size:12px">${esc(texto)}</textarea>
+        ${b.familia === 'cer' ? `<div style="margin-top:12px">
+          <label class="modal-label" for="be-base">Base CER (el CER de 10 días hábiles antes de la emisión)</label>
+          <input id="be-base" class="modal-input" style="max-width:240px;display:block;margin-top:4px" value="${b.cer_base == null ? '' : esc(dec(b.cer_base))}">
+          <div style="font-size:12px;color:var(--gris);margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">Si no la tenés, sale del valor técnico que publica el flujo de fondos:
+            <input id="be-vt" class="modal-input" placeholder="valor técnico, ej. 106,93" style="max-width:170px">
+            <span>al</span><input id="be-vt-fecha" type="date" class="modal-input" style="max-width:160px">
+            <button class="btn btn-sm" type="button" onclick="calcularBaseCerBonos()">Calcular base</button></div>
+        </div>` : ''}
+        <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" type="button" onclick="guardarCondicionesBonos()">Guardar condiciones</button><button class="btn" type="button" onclick="cerrarEditorBonos()">Cancelar</button></div>
+        <div id="be-status" class="tool-status"></div></div>`;
+    cont.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function cerrarEditorBonos() {
+    _bonosEditor = null;
+    const cont = document.getElementById('bonos-editor');
+    if (cont) cont.innerHTML = '';
+  }
+
+  // Base = 100 × CER ÷ valor técnico. El valor técnico «al» día de cierre usa el CER de 10 días
+  // hábiles antes de la liquidación (T+1): así lo publica Rava (verificado con TZXD8 el 02/12/2026).
+  async function calcularBaseCerBonos() {
+    const st = document.getElementById('be-status');
+    const vt = bonosNumero(document.getElementById('be-vt').value);
+    const f = document.getElementById('be-vt-fecha').value;
+    if (!(vt > 0) || !f) { st.textContent = '✗ Cargá el valor técnico y su fecha.'; return; }
+    let s = bonosMasDias(f, 1);
+    while (!bonosHabil(s)) s = bonosMasDias(s, 1);
+    let ref = s;
+    for (let n = 10; n > 0;) { ref = bonosMasDias(ref, -1); if (bonosHabil(ref)) n--; }
+    const ser = await sb.from('bcra_series').select('id').eq('codigo', 'cer').limit(1);
+    const sid = ser.data && ser.data[0] && ser.data[0].id;
+    if (!sid) { st.textContent = '✗ No encontré la serie CER.'; return; }
+    const obs = await sb.from('bcra_observaciones').select('fecha,valor').eq('serie_id', sid)
+      .gte('fecha', bonosMasDias(ref, -10)).lte('fecha', bonosMasDias(ref, 10)).order('fecha', { ascending: true });
+    const filas = (obs.data || []).map(o => [o.fecha, Number(o.valor)]).filter(x => x[1] > 0);
+    let a = null, b = null;
+    for (const x of filas) { if (x[0] <= ref) a = x; if (x[0] >= ref && !b) b = x; }
+    const dd = (x, y) => Math.round((Date.parse(y) - Date.parse(x)) / 864e5);
+    const cer = a && a[0] === ref ? a[1] : (a && b ? a[1] * Math.pow(b[1] / a[1], dd(a[0], ref) / dd(a[0], b[0])) : null);
+    if (!cer) { st.textContent = `✗ No hay CER cargado para el ${bonosFecha(ref)}.`; return; }
+    const base = 100 * cer / vt;
+    document.getElementById('be-base').value = base.toLocaleString('es-AR', { maximumFractionDigits: 6, useGrouping: false });
+    st.textContent = `Base = 100 × CER del ${bonosFecha(ref)} (${cer.toLocaleString('es-AR', { maximumFractionDigits: 4 })}) ÷ ${vt.toLocaleString('es-AR')} = ${base.toLocaleString('es-AR', { maximumFractionDigits: 4 })}. Revisala y guardá.`;
+  }
+
+  async function guardarCondicionesBonos() {
+    const st = document.getElementById('be-status');
+    const b = _bonosInst.find(x => x.especie === _bonosEditor);
     if (!b) return;
-    const v = (prompt(`Fecha de vencimiento de ${b.especie} (aaaa-mm-dd):`, b.vencimiento) || '').trim();
-    if (!v || v === b.vencimiento) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v))) { bonosEstado('✗ La fecha tiene que ser aaaa-mm-dd.'); return; }
-    const { data, error } = await sb.from('bonos_instrumentos').update({ vencimiento: v, vencimiento_aproximado: false }).eq('especie', b.especie).select('especie');
-    bonosEstado(error || !data || !data.length
-      ? '✗ No se pudo guardar la fecha' + (error ? ': ' + error.message : ' (¿sesión vencida?)')
-      : `✓ ${b.especie} vence el ${bonosFecha(v)}.`);
-    cargarBonos();
+    const filas = [], vistas = new Set();
+    const lineas = document.getElementById('be-flujos').value.split('\n').map(l => l.trim()).filter(Boolean);
+    for (const [n, l] of lineas.entries()) {
+      const p = l.split(/[;\t]/);
+      const fecha = bonosLeerFecha(p[0] || '');
+      const interes = bonosNumero(p[1]), amortizacion = bonosNumero(p[2]);
+      if (!fecha || !(interes >= 0) || !(amortizacion >= 0) || interes + amortizacion <= 0 || p.length < 3) {
+        st.textContent = `✗ Línea ${n + 1} («${l}»): tiene que ser fecha;interés;amortización, con montos positivos.`; return;
+      }
+      if (vistas.has(fecha)) { st.textContent = `✗ La fecha ${bonosFecha(fecha)} está dos veces.`; return; }
+      vistas.add(fecha);
+      filas.push({ especie: b.especie, fecha, interes, amortizacion, fuente: `Carga manual en el admin (${bonosFecha(bonosHoy())})` });
+    }
+    if (!filas.length) { st.textContent = '✗ No hay ningún pago cargado.'; return; }
+    filas.sort((x, y) => (x.fecha < y.fecha ? -1 : 1));
+    let base = null;
+    if (b.familia === 'cer') {
+      base = bonosNumero(document.getElementById('be-base').value);
+      if (!(base > 0)) { st.textContent = '✗ Falta la base CER.'; return; }
+    }
+    const venc = document.getElementById('be-venc').value;
+    if (!bonosLeerFecha(venc)) { st.textContent = '✗ La fecha de vencimiento no es válida.'; return; }
+    const avisos = [];
+    const amort = filas.reduce((s, f) => s + f.amortizacion, 0);
+    if (b.familia !== 'hard' && Math.abs(amort - 100) > 0.01) avisos.push(`la amortización suma ${amort.toLocaleString('es-AR')} y no 100`);
+    if (b.familia === 'hard' && amort > 100.01) avisos.push(`la amortización suma ${amort.toLocaleString('es-AR')}, más que 100`);
+    const ultima = filas[filas.length - 1].fecha;
+    const desvio = Math.abs(Math.round((Date.parse(ultima) - Date.parse(venc)) / 864e5));
+    if (desvio > 10) avisos.push(`el último pago (${bonosFecha(ultima)}) no coincide con el vencimiento (${bonosFecha(venc)})`);
+    if (avisos.length && !confirm(`Revisá antes de guardar:\n\n- ${avisos.join('\n- ')}\n\n¿Guardar igual?`)) return;
+
+    st.textContent = '⏳ Guardando…';
+    const del = await sb.from('bonos_flujos').delete().eq('especie', b.especie);
+    if (del.error) { st.textContent = '✗ No se pudieron reemplazar los pagos: ' + del.error.message; return; }
+    const ins = await sb.from('bonos_flujos').insert(filas);
+    if (ins.error) { st.textContent = '✗ No se guardaron los pagos (quedaron borrados: volvé a guardar): ' + ins.error.message; return; }
+    const cambios = {};
+    if (b.familia === 'cer') cambios.cer_base = base;
+    if (venc !== b.vencimiento || b.vencimiento_aproximado) { cambios.vencimiento = venc; cambios.vencimiento_aproximado = false; }
+    if (Object.keys(cambios).length) {
+      const up = await sb.from('bonos_instrumentos').update(cambios).eq('especie', b.especie).select('especie');
+      if (up.error || !up.data || !up.data.length) {
+        const que = [cambios.cer_base != null ? 'la base CER' : '', cambios.vencimiento ? 'el vencimiento' : ''].filter(Boolean).join(' ni ');
+        st.textContent = `✗ Se guardaron los pagos pero no ${que}` + (up.error ? ': ' + up.error.message : ' (¿sesión vencida?)');
+        return;
+      }
+    }
+    // El aviso de «sin condiciones» se cierra ahora; si no, la próxima corrida lo cierra sola.
+    await sb.from('bonos_alertas').update({ estado: 'resuelta', resuelta_at: new Date().toISOString(), resuelta_por: await bonosUid() })
+      .eq('tipo', 'sin_flujos').eq('especie', b.especie).eq('estado', 'abierta');
+    const esp = b.especie;
+    cerrarEditorBonos();
+    await cargarBonos();
+    bonosEstado(`✓ Condiciones de ${esp} guardadas: ${filas.length} pago${filas.length > 1 ? 's' : ''}${base ? ' y base CER' : ''}${venc !== b.vencimiento ? ', vence el ' + bonosFecha(venc) : ''}. El panel lo suma a la curva de rendimientos.`);
   }
 
   // Corre la Edge Function a mano: 'seco' calcula sin guardar; 'diario' hace lo
@@ -3015,7 +3171,7 @@ function mostrarToast(id, msg, type) {
       });
       const d = await r.json().catch(() => ({}));
       if (d.omitida) bonosEstado('No se corrió: ' + d.motivo + '.');
-      else if (d.ok && modo === 'seco') bonosEstado(`✓ Prueba sin guardar: ${d.cotizaciones} cierres · ${(d.por_vencer || []).length} por vencer · ${(d.sin_cotizacion || []).length} sin cotización · ${(d.sugerencias || []).length} sugerencias.`);
+      else if (d.ok && modo === 'seco') bonosEstado(`✓ Prueba sin guardar: ${d.cotizaciones} cierres · ${(d.por_vencer || []).length} por vencer · ${(d.sin_cotizacion || []).length} sin cotización · ${(d.sin_flujos || []).length} sin condiciones · ${(d.sugerencias || []).length} sugerencias.`);
       else if (d.ok) bonosEstado(d.sin_rueda
         ? '✓ data912 repite la rueda anterior (feriado): no se guardó nada.'
         : `✓ ${d.guardadas} cierres guardados · ${d.alertas_nuevas} alertas nuevas · ${d.alertas_resueltas} cerradas.`);
