@@ -6,1163 +6,453 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>CTX | Indicadores BCRA</title>
+    <title>CTX | Panel BCRA</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
+    <!--
+      Panel BCRA (modal «Macro BCRA» de index.html).
+      Arriba, lo de siempre en formato compacto: reservas, tipos de cambio,
+      tasas, inflación, CER y UVA (vista bcra_latest_valores).
+      Abajo, los granos de pizarra Rosario (bcr_pizarra) medidos en pesos, en
+      dólar A3500 y MEP (bcra_observaciones) y en nominales de bonos soberanos
+      (v_bonos_cotizaciones, que carga la Edge Function actualizar-bonos), con su
+      variación en el último mes.
+      Qué NO hace: no recomienda instrumentos, no suma cupones ni amortizaciones,
+      no interpola ni arrastra precios de otra rueda (un dato que falta queda
+      como hueco en la curva).
+    -->
     <style>
     :root {
-        --negro: #132d46;
-        --negro-m: #1e3f5c;
-        --negro-s: #1a3349;
-        --negro-b: #0d2035;
-        --oro: #d4a017;
-        --oro-l: #f0ca60;
-        --oro-d: #a87c0e;
-        --verde: #1e9970;
-        --verde-l: #2ab88a;
-        --rojo: #d9512c;
-        --texto: #dce8f5;
-        --gris: #7fa8c4;
-        --gris-l: #4e718a;
-        --borde: #254560;
-        --radio: 14px;
-        --sombra: 0 10px 28px rgba(0, 0, 0, .32);
-    }
-
-    * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-        font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif
-    }
-
-    body {
-        background: linear-gradient(180deg, var(--negro), var(--negro-b));
-        color: var(--texto);
-        min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 16px
-    }
-
-    body.embed-mode {
-        background: transparent;
-        padding: 0;
-        align-items: stretch;
-        justify-content: stretch
-    }
-
-    .page {
-        width: 600px;
-        height: 400px;
-        padding: 12px;
-        border-radius: 24px;
-        background: linear-gradient(180deg, #183754 0%, #10263d 100%);
-        border: 1px solid rgba(255, 255, 255, .08);
-        box-shadow: var(--sombra);
-        display: grid;
-        grid-template-rows: 58px 1fr;
-        gap: 6px;
-        overflow: hidden
-    }
-
-    body.embed-mode .page {
-        width: 100vw;
-        height: 100vh;
-        box-shadow: none
-    }
-
-    .hero {
-        display: grid;
-        grid-template-columns: 1fr 244px;
-        gap: 8px;
-        align-items: stretch;
-        margin: 0;
-        min-height: 0
-    }
-
-    .hero-main {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        min-width: 0
-    }
-
-    .hero-badge {
-        display: inline-flex;
-        align-items: center;
-        padding: 3px 8px;
-        border-radius: 999px;
-        background: rgba(212, 160, 23, .09);
-        border: 1px solid rgba(212, 160, 23, .24);
-        color: var(--oro-l);
-        font-size: 8px;
-        font-weight: 700;
-        letter-spacing: .8px;
-        text-transform: uppercase;
-        margin-bottom: 4px;
-        align-self: flex-start
-    }
-
-    .hero h1 {
-        font-size: 18px;
-        line-height: 1;
-        color: white;
-        letter-spacing: -.55px;
-        margin-bottom: 3px
-    }
-
-    .hero p {
-        max-width: 270px;
-        color: rgba(220, 232, 245, .68);
-        font-size: 9px;
-        line-height: 1.15
-    }
-
-    .hero-meta {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-        min-width: 0
-    }
-
-    .meta-card {
-        background: rgba(255, 255, 255, .03);
-        border: 1px solid rgba(255, 255, 255, .08);
-        border-radius: 12px;
-        padding: 5px 7px;
-        min-height: 42px
-    }
-
-    .meta-k {
-        font-size: 7px;
-        letter-spacing: .8px;
-        text-transform: uppercase;
-        color: rgba(255, 255, 255, .42);
-        font-weight: 700;
-        margin-bottom: 3px
-    }
-
-    .meta-v {
-        font-size: 8px;
-        font-weight: 700;
-        color: white;
-        line-height: 1.04
-    }
-
-    .section-grid {
-        display: grid;
-        grid-template-columns: 356px 1fr;
-        grid-template-rows: 1.38fr .62fr;
-        gap: 8px;
-        min-height: 0
-    }
-
-    .section {
-        background: rgba(255, 255, 255, .03);
-        border: 1px solid rgba(255, 255, 255, .08);
-        border-radius: 18px;
-        padding: 9px;
-        display: flex;
-        flex-direction: column;
-        min-height: 0;
-        overflow: hidden
-    }
-
-    .section-fx-card {
-        grid-row: 1 / span 2
-    }
-
-    .section-fx-card .section-sub {
-        display: none
-    }
-
-    .section-rates-card .section-sub, .section-index-card .section-sub {
-        display: none
-    }
-
-    .section-rates-card .section-title, .section-index-card .section-title {
-        font-size: 10px;
-        line-height: 1.02;
-        letter-spacing: -.08px;
-        max-width: 92px
-    }
-
-    .section-rates-card .section-date, .section-index-card .section-date {
-        font-size: 7px;
-        letter-spacing: -.02em
-    }
-
-    .section-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 6px;
-        padding: 0 0 4px
-    }
-
-    .section-title {
-        font-size: 14px;
-        font-weight: 700;
-        color: white;
-        letter-spacing: -.25px
-    }
-
-    .section-sub {
-        font-size: 9px;
-        color: rgba(220, 232, 245, .58);
-        margin-top: 2px;
-        line-height: 1.15
-    }
-
-    .section-date {
-        font-size: 9px;
-        color: var(--gris);
-        font-weight: 600;
-        white-space: nowrap
-    }
-
-    .mock-rows {
-        display: grid;
-        gap: 4px;
-        min-height: 0;
-        flex: 1
-    }
-
-    .macro-row {
-        padding: 0;
-        margin-top: 10px
-    }
-
-    .section-fx-card .macro-row {
-        margin-top: 14px
-    }
-
-    .section-fx-card .macro-top {
-        align-items: center
-    }
-
-    .macro-kicker {
-        font-size: 10px;
-        font-weight: 700;
-        color: white;
-        letter-spacing: -.14px
-    }
-
-    .macro-desc {
-        font-size: 7px;
-        color: rgba(220, 232, 245, .58);
-        line-height: 1.1;
-        margin-top: 1px;
-        max-width: 150px
-    }
-
-    .macro-date {
-        font-size: 8px;
-        color: var(--gris);
-        font-weight: 600;
-        margin-top: 2px
-    }
-
-    .macro-top {
-        display: flex;
-        justify-content: space-between;
-        gap: 10px;
-        align-items: flex-start
-    }
-
-    .macro-value {
-        text-align: right;
-        min-width: 70px
-    }
-
-    .macro-main {
-        font-size: 20px;
-        font-weight: 300;
-        letter-spacing: -.35px;
-        color: white;
-        line-height: .95
-    }
-
-    .macro-unit {
-        font-size: 8px;
-        color: rgba(220, 232, 245, .5);
-        margin-top: 5px;
-        letter-spacing: .45px;
-        text-transform: uppercase
-    }
-
-    .mini-stat-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 6px
-    }
-
-    .mini-stat {
-        padding: 6px 7px;
-        border-radius: 12px;
-        background: rgba(255, 255, 255, .025);
-        border: 1px solid rgba(255, 255, 255, .07);
-        min-height: 54px
-    }
-
-    .mini-stat .stat-label {
-        font-size: 9px;
-        color: rgba(220, 232, 245, .62);
-        line-height: 1.2;
-        max-width: 110px
-    }
-
-    .mini-stat .stat-date {
-        font-size: 7px;
-        color: var(--gris);
-        font-weight: 600;
-        margin-top: 4px
-    }
-
-    .mini-stat .stat-reading {
-        display: flex;
-        align-items: flex-end;
-        gap: 4px;
-        margin-top: 5px
-    }
-
-    .mini-stat .stat-value {
-        font-size: 17px;
-        font-weight: 500;
-        color: white;
-        line-height: 1;
-        letter-spacing: -.04em
-    }
-
-    .mini-stat .stat-unit-inline {
-        font-size: 7px;
-        color: rgba(220, 232, 245, .48);
-        text-transform: uppercase;
-        line-height: 1;
-        margin-bottom: 2px
-    }
-
-    .mini-stat .stat-unit {
-        display: none
-    }
-
-    .index-grid .mini-stat {
-        min-height: 34px
-    }
-
-    .section-rates-card .mini-stat {
-        min-height: 40px;
-        padding: 5px 6px
-    }
-
-    .section-rates-card .mini-stat .stat-label {
-        font-size: 7px;
-        max-width: 78px
-    }
-
-    .section-rates-card .mini-stat .stat-reading {
-        margin-top: 4px;
-        gap: 3px
-    }
-
-    .section-rates-card .mini-stat .stat-value {
-        font-size: 16px
-    }
-
-    .section-rates-card .mini-stat .stat-unit-inline {
-        font-size: 6px
-    }
-
-    .section-rates-card .mini-stat .stat-date {
-        font-size: 6px;
-        margin-top: 3px
-    }
-
-    .section-index-card .mini-stat {
-        min-height: 28px;
-        padding: 4px 5px
-    }
-
-    .section-index-card .mini-stat .stat-label {
-        font-size: 7px
-    }
-
-    .section-index-card .mini-stat .stat-value {
-        font-size: 14px
-    }
-
-    .section-index-card .mini-stat .stat-unit-inline {
-        font-size: 6px
-    }
-
-    .section-index-card .mini-stat .stat-date {
-        font-size: 6px;
-        margin-top: 2px
-    }
-
-    .graph-card {
-        margin: 0;
-        padding: 7px 8px 6px;
-        border-radius: 14px;
-        background: rgba(255, 255, 255, .025);
-        border: 1px solid rgba(255, 255, 255, .07);
-        min-height: 0;
-        overflow: hidden
-    }
-
-    .graph-card.graph-fx {
-        margin-top: 6px;
-        flex: 0 0 auto;
-        padding: 6px 8px 2px
-    }
-
-    .graph-card.graph-rates {
-        flex: 1
-    }
-
-    .graph-title {
-        font-size: 10px;
-        font-weight: 700;
-        color: rgba(220, 232, 245, .88);
-        margin-bottom: 4px;
-        letter-spacing: .16px
-    }
-
-    .graph-sub {
-        font-size: 8px;
-        color: rgba(220, 232, 245, .52);
-        line-height: 1.15;
-        margin-bottom: 6px
-    }
-
-    .axis-area {
-        position: relative;
-        height: 90px
-    }
-
-    .graph-card.graph-fx .graph-title {
-        font-size: 9px;
-        margin-bottom: 2px
-    }
-
-    .graph-card.graph-fx .graph-sub {
-        display: none
-    }
-
-    .graph-card.graph-fx .axis-area {
-        height: 104px
-    }
-
-    .graph-card.graph-fx .axis-track {
-        bottom: 34px
-    }
-
-    .graph-card.graph-fx .axis-bound {
-        bottom: 28px
-    }
-
-    .graph-card.graph-fx .axis-point {
-        bottom: 30px
-    }
-
-    .graph-card.graph-fx .axis-point .marker-label {
-        bottom: 22px;
-        width: 52px
-    }
-
-    .graph-card.graph-fx .axis-point .marker-value {
-        font-size: 9px
-    }
-
-    .graph-card.graph-fx .axis-point .marker-name {
-        font-size: 7px;
-        line-height: 1.05;
-        margin-top: 3px
-    }
-
-    .graph-card.graph-fx .axis-guide {
-        bottom: 4px
-    }
-
-    .graph-card.graph-fx .axis-point.bottom .marker-label {
-        top: 24px
-    }
-
-    .graph-card.graph-rates {
-        padding: 2px 6px 4px
-    }
-
-    .graph-card.graph-rates .graph-title {
-        display: none
-    }
-
-    .graph-card.graph-rates .graph-sub {
-        display: none
-    }
-
-    .graph-card.graph-rates .axis-area {
-        height: 92px
-    }
-
-    .graph-card.graph-rates .axis-track {
-        bottom: 34px;
-        left: 14px;
-        right: 14px
-    }
-
-    .graph-card.graph-rates .axis-bound {
-        bottom: 28px
-    }
-
-    .graph-card.graph-rates .axis-bound .stem {
-        height: 18px
-    }
-
-    .graph-card.graph-rates .axis-point {
-        bottom: 30px
-    }
-
-    .graph-card.graph-rates .axis-point .tick {
-        height: 18px
-    }
-
-    .graph-card.graph-rates .axis-point .marker-label {
-        bottom: 22px;
-        width: 40px
-    }
-
-    .graph-card.graph-rates .axis-point .marker-value {
-        font-size: 8px
-    }
-
-    .graph-card.graph-rates .axis-point .marker-name {
-        font-size: 6px;
-        line-height: 1.02;
-        margin-top: 2px
-    }
-
-    .graph-card.graph-rates .axis-point.bottom .marker-label {
-        top: 24px
-    }
-
-    .graph-card.graph-fx .axis-point .marker-label.level-1 {
-        bottom: 36px
-    }
-
-    .graph-card.graph-fx .axis-point .marker-label.level-2 {
-        bottom: 50px
-    }
-
-    .graph-card.graph-fx .axis-point.bottom .marker-label.level-1 {
-        top: 36px
-    }
-
-    .graph-card.graph-fx .axis-point.bottom .marker-label.level-2 {
-        top: 50px
-    }
-
-    .axis-track {
-        position: absolute;
-        left: 18px;
-        right: 18px;
-        bottom: 26px;
-        height: 2px;
-        background: rgba(255, 255, 255, .82)
-    }
-
-    .axis-bound {
-        position: absolute;
-        bottom: 20px;
-        width: 0
-    }
-
-    .axis-bound .stem {
-        position: absolute;
-        bottom: 6px;
-        width: 2px;
-        height: 22px;
-        background: rgba(255, 255, 255, .82)
-    }
-
-    .axis-bound.left .stem {
-        left: 0
-    }
-
-    .axis-bound.right .stem {
-        right: 0
-    }
-
-    .axis-guide {
-        position: absolute;
-        bottom: 0;
-        height: 14px
-    }
-
-    .axis-guide .guide-line {
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: 0;
-        height: 1px;
-        background: rgba(255, 255, 255, .22)
-    }
-
-    .axis-guide .guide-cap {
-        position: absolute;
-        top: -3px;
-        width: 2px;
-        height: 8px;
-        background: rgba(255, 255, 255, .22)
-    }
-
-    .axis-guide .guide-cap.left {
-        left: 0
-    }
-
-    .axis-guide .guide-cap.right {
-        right: 0
-    }
-
-    .axis-guide .guide-label {
-        position: absolute;
-        top: 5px;
-        left: 50%;
-        transform: translateX(-50%);
-        font-size: 8px;
-        font-weight: 500;
-        color: rgba(255, 255, 255, .48);
-        letter-spacing: -.02em
-    }
-
-    .axis-point {
-        position: absolute;
-        bottom: 22px;
-        width: 0
-    }
-
-    .axis-point .tick {
-        position: absolute;
-        left: -1px;
-        bottom: -6px;
-        width: 2px;
-        height: 20px;
-        background: rgba(255, 255, 255, .82)
-    }
-
-    .axis-point .marker-label {
-        position: absolute;
-        bottom: 20px;
-        left: 50%;
-        transform: translateX(-50%);
-        text-align: center;
-        white-space: normal;
-        width: 60px
-    }
-
-    .axis-point .marker-value {
-        font-size: 10px;
-        font-weight: 500;
-        color: white;
-        letter-spacing: -.03em;
-        line-height: 1
-    }
-
-    .axis-point .marker-name {
-        font-size: 8px;
-        color: rgba(220, 232, 245, .62);
-        margin-top: 4px;
-        line-height: 1.15
-    }
-
-    .axis-point.bottom .tick {
-        bottom: auto;
-        top: -6px
-    }
-
-    .axis-point.bottom .marker-label {
-        bottom: auto;
-        top: 22px
-    }
-
-    .axis-point .marker-label.level-1 {
-        bottom: 34px
-    }
-
-    .axis-point .marker-label.level-2 {
-        bottom: 46px
-    }
-
-    .axis-point.bottom .marker-label.level-1 {
-        top: 34px
-    }
-
-    .axis-point.bottom .marker-label.level-2 {
-        top: 46px
-    }
-
-    .graph-card.graph-rates .axis-point .marker-label.level-1 {
-        bottom: 32px
-    }
-
-    .graph-card.graph-rates .axis-point .marker-label.level-2 {
-        bottom: 42px
-    }
-
-    .graph-card.graph-rates .axis-point.bottom .marker-label.level-1 {
-        top: 32px
-    }
-
-    .graph-card.graph-rates .axis-point.bottom .marker-label.level-2 {
-        top: 42px
-    }
-
-    .empty-row {
-        padding: 18px 6px;
-        border-top: 1px solid rgba(255, 255, 255, .07);
-        font-size: 14px;
-        color: rgba(220, 232, 245, .58)
-    }
-
-    .empty-row {
-        padding: 10px 0;
-        font-size: 10px;
-        color: rgba(220, 232, 245, .58)
-    }
-
-    .status {
-        display: none
-    }
-
-    .status.warn {
-        color: var(--oro-l);
-        border-color: rgba(212, 160, 23, .24);
-        background: rgba(212, 160, 23, .07)
-    }
-
-    .manual-alert {
-        padding: 4px 7px;
-        border-radius: 10px;
-        background: rgba(212, 160, 23, .08);
-        border: 1px solid rgba(212, 160, 23, .22);
-        color: var(--oro-l);
-        font-size: 7px;
-        line-height: 1.22;
-        margin: 6px 0 4px;
-        display: block;
-        overflow-wrap: anywhere
-    }
-
-    .manual-alert code {
-        font-family: monospace;
-        font-weight: 600;
-        letter-spacing: -.2px;
-        color: var(--oro-l);
-        background: none
-    }
-
-    .footer-note {
-        display: none
-    }
+        --negro: #132d46; --negro-b: #0d2035; --oro: #d4a017; --oro-l: #f0ca60;
+        --verde-l: #2ab88a; --rojo-l: #f07a5a; --texto: #dce8f5; --gris: #7fa8c4;
+        --muted: #a9bccf; --tenue: #9fb3c8; --borde: rgba(255,255,255,.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    html, body { min-height: 100%; }
+    body { background: linear-gradient(180deg, var(--negro) 0%, var(--negro-b) 100%); color: var(--texto); padding: 24px 18px 32px; }
+    body.embed-mode { padding: 14px 14px 24px; }
+    .page { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .muted { color: var(--muted); }
+    .card { padding: 16px 18px; border-radius: 18px; background: rgba(255,255,255,.03); border: 1px solid var(--borde); min-width: 0; }
+    .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; }
+    .card-head > .muted { font-size: 12px; }
+    h2 { font-size: 15px; font-weight: 700; color: #fff; }
+    h3 { font-size: 12px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--oro-l); }
+
+    /* Encabezado */
+    .hero { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; padding: 20px 22px; border-radius: 24px; background: linear-gradient(180deg, #183754 0%, #10263d 100%); border: 1px solid var(--borde); box-shadow: 0 10px 28px rgba(0,0,0,.32); }
+    body.embed-mode .hero { padding-right: 60px; }
+    .hero-main { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+    .badge { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: rgba(212,160,23,.09); border: 1px solid rgba(212,160,23,.28); color: var(--oro-l); font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
+    .hero h1 { font-size: 28px; line-height: 1.1; font-weight: 700; color: #fff; letter-spacing: -.5px; }
+    .hero p { max-width: 640px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+    .hero-meta { flex: 1 1 500px; display: flex; flex-wrap: wrap; gap: 10px; align-content: center; }
+    .meta { flex: 1 1 110px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid var(--borde); }
+    .meta-k { font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--gris); }
+    .meta-v { margin-top: 4px; font-size: 14px; font-weight: 600; color: #fff; }
+
+    /* Macro compacto */
+    .grupos { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; }
+    .grupo { flex: 3 1 420px; min-width: 0; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.07); }
+    .grupo.chico { flex: 1 1 180px; }
+    .grupo-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
+    .grupo-head span { font-size: 11px; color: var(--tenue); }
+    .stats { margin-top: 8px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .grupo.chico .stats { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .stat { min-width: 0; padding: 7px 9px; border-radius: 10px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.06); }
+    .stat.ancho { grid-column: span 2; }
+    .stat-k { font-size: 11px; line-height: 1.25; color: var(--muted); }
+    .stat-v { margin-top: 3px; font-size: 17px; font-weight: 500; letter-spacing: -.3px; color: #fff; font-variant-numeric: tabular-nums; }
+    .stat-u { margin-left: 5px; font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--tenue); }
+    @media (max-width: 560px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+    /* Granos */
+    .sep { margin-top: 6px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 4px; }
+    .sep h2 { font-size: 22px; line-height: 1.2; letter-spacing: -.3px; }
+    .sep p { font-size: 14px; line-height: 1.45; color: var(--muted); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tab { min-height: 48px; min-width: 104px; padding: 7px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03); color: var(--texto); cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; }
+    .tab b { font-size: 15px; }
+    .tab span { font-size: 12px; color: var(--muted); }
+    .tab[aria-pressed="true"] { border-color: rgba(212,160,23,.65); background: rgba(212,160,23,.14); color: var(--oro-l); }
+    .tab[aria-pressed="true"] span { color: var(--texto); }
+    .tab:focus-visible { outline: 2px solid var(--oro-l); outline-offset: 2px; }
+    .nota { margin-top: -4px; font-size: 12px; color: var(--oro-l); }
+    .kpis { display: flex; flex-wrap: wrap; gap: 16px; }
+    .kpi { flex: 1 1 300px; display: flex; flex-direction: column; gap: 8px; }
+    .kpi-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .kpi-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
+    .pill { padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.05); font-size: 14px; font-weight: 700; white-space: nowrap; }
+    .kpi-valor { font-size: 34px; font-weight: 300; letter-spacing: -.6px; line-height: 1; color: #fff; }
+    .kpi-valor small { margin-left: 6px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+    .spark { width: 100%; height: 64px; display: block; }
+    .eje { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--tenue); }
+    .kpi-ini { font-size: 12px; color: var(--muted); }
+    .fila { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+    .bonos { flex: 999 1 640px; }
+    .ranking { flex: 1 1 340px; }
+    .familias { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; }
+    .familia { flex: 1 1 300px; min-width: 0; padding: 12px 12px 6px; border-radius: 14px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.07); }
+    .familia p { margin: 2px 0 8px; font-size: 12px; color: var(--muted); }
+    .bono { display: grid; grid-template-columns: minmax(0, 1fr) auto 62px 64px; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.06); }
+    .bono-t { min-width: 0; font-size: 13px; font-weight: 700; color: #fff; }
+    .bono-t span { margin-left: 2px; font-size: 11px; font-weight: 400; color: var(--tenue); }
+    .num { font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; color: #fff; }
+    .delta { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+    .mini { width: 64px; height: 22px; display: block; }
+    .vacio { padding: 8px 0; font-size: 12px; color: var(--tenue); }
+    .ranking ol { list-style: none; margin-top: 12px; display: flex; flex-direction: column; gap: 5px; }
+    .ranking li { display: grid; grid-template-columns: 88px minmax(0, 1fr) 58px; gap: 8px; align-items: center; }
+    .ranking li span:first-child { font-size: 12px; white-space: nowrap; }
+    .barra { width: 100%; height: 12px; display: block; }
+    .pie { margin-top: 12px; font-size: 11px; line-height: 1.45; color: var(--tenue); }
+    footer { padding: 2px 4px 0; font-size: 12px; line-height: 1.5; color: var(--tenue); }
+    footer p + p { margin-top: 4px; }
+    .error { color: var(--rojo-l); font-size: 12px; }
     </style>
 </head>
 <body>
-    <div class="page">
-        <div class="hero">
-            <div class="hero-main">
-                <div class="hero-badge">Indicadores Macro</div>
-                <h1>Panel BCRA</h1>
-                <p>Reservas, tipo de cambio, tasas, inflacion, CER y UVA.</p>
+<main class="page">
+    <header class="hero">
+        <div class="hero-main">
+            <span class="badge">Indicadores macro</span>
+            <h1>Panel BCRA</h1>
+            <p>Reservas, tipo de cambio, tasas, inflación, CER y UVA. Debajo, los granos de pizarra medidos en pesos, dólares y bonos soberanos.</p>
+        </div>
+        <div class="hero-meta">
+            <div class="meta"><div class="meta-k">Último dato</div><div class="meta-v" id="meta-ultimo">—</div></div>
+            <div class="meta"><div class="meta-k">Mes desde</div><div class="meta-v" id="meta-contra">—</div></div>
+            <div class="meta"><div class="meta-k">Fuentes</div><div class="meta-v">BCRA · CAC · BYMA</div></div>
+        </div>
+    </header>
+
+    <section class="card" aria-labelledby="macro-titulo">
+        <div class="card-head"><h2 id="macro-titulo">Macro BCRA</h2><span class="muted" id="macro-estado">Cargando indicadores…</span></div>
+        <div class="grupos">
+            <div class="grupo">
+                <div class="grupo-head"><h3>Reservas y tipo de cambio</h3><span id="fx-sub"></span></div>
+                <div class="stats" id="fx-stats"></div>
             </div>
-            <div class="hero-meta">
-                <div class="meta-card">
-                    <div class="meta-k">Fuente</div>
-                    <div class="meta-v">Banco Central de la Republica Argentina</div>
-                </div>
-                <div class="meta-card">
-                    <div class="meta-k">Estado</div>
-                    <div class="meta-v" id="meta-updated">Esperando datos</div>
-                </div>
+            <div class="grupo">
+                <div class="grupo-head"><h3>Tasas e inflación</h3><span id="tasas-sub"></span></div>
+                <div class="stats" id="tasas-stats"></div>
+            </div>
+            <div class="grupo chico">
+                <div class="grupo-head"><h3>Coeficientes</h3><span id="coef-sub"></span></div>
+                <div class="stats" id="coef-stats"></div>
             </div>
         </div>
+    </section>
 
-        <div class="section-grid">
-            <div class="section section-fx-card">
-                <div class="section-head">
-                    <div>
-                        <div class="section-title">Reservas y tipo de cambio</div>
-                        <div class="section-sub">Reservas y tramo cambiario.</div>
-                    </div>
-                    <div class="section-date" id="fx-section-date">Ultimo dato: --</div>
-                </div>
-                <div class="mock-rows" id="section-fx"></div>
-                <div id="fx-manual-alert" style="display:none"></div>
-            </div>
-
-            <div class="section section-rates-card">
-                <div class="section-head">
-                    <div>
-                        <div class="section-title">Tasas e inflacion</div>
-                        <div class="section-sub">Tasas, IPC y expectativas.</div>
-                    </div>
-                    <div class="section-date" id="rates-section-date">Ultimo dato: --</div>
-                </div>
-                <div class="mock-rows" id="section-rates"></div>
-            </div>
-
-            <div class="section section-index-card">
-                <div class="section-head">
-                    <div>
-                        <div class="section-title">Coeficientes</div>
-                        <div class="section-sub">CER y UVA.</div>
-                    </div>
-                    <div class="section-date" id="index-section-date">Ultimo dato: --</div>
-                </div>
-                <div class="mock-rows" id="section-indexers"></div>
-            </div>
-        </div>
-
-        <div class="status" id="status-box">Cargando indicadores desde Supabase...</div>
-        <div class="footer-note">
-            Este dashboard consume la vista 
-            <code>bcra_latest_valores</code>
-             y puede convivir con una carga manual o automatizada desde series oficiales del BCRA.
-        </div>
+    <div class="sep">
+        <h2>Granos en pesos, dólares y bonos</h2>
+        <p>Pizarra Rosario de soja, trigo y maíz expresada en pesos, dólar oficial A3500, dólar MEP y bonos soberanos, con su variación en el último mes.</p>
+    </div>
+    <div class="toolbar">
+        <div class="tabs" role="group" aria-label="Grano" id="tabs"></div>
+        <p class="muted" id="ventana" style="font-size:13px">Cargando pizarra y bonos…</p>
+    </div>
+    <p class="nota" id="nota-est" hidden></p>
+    <div class="kpis" id="kpis"></div>
+    <div class="fila">
+        <section class="card bonos" aria-labelledby="bonos-titulo">
+            <div class="card-head"><h2 id="bonos-titulo">En bonos soberanos</h2><span class="muted">Nominales (VN) que compra 1 tonelada · variación del mes · último mes</span></div>
+            <div class="familias" id="familias"></div>
+        </section>
+        <section class="card ranking" aria-labelledby="ranking-titulo">
+            <h2 id="ranking-titulo">El mes, medido en cada unidad</h2>
+            <p class="muted" id="resumen" style="margin-top:4px;font-size:13px"></p>
+            <ol id="ranking"></ol>
+            <p class="pie">Cuánto cambió en el mes lo que vale 1 t medida en cada moneda o bono. En dorado, las monedas. Los bonos con menos de un mes de datos no entran.</p>
+        </section>
     </div>
 
-    <script>
-    const SUPA_URL = 'https://xilkjtmaruqqodnhwkbp.supabase.co';
-    const SUPA_KEY = 'sb_publishable_uVUvbAkUy1zgniP0AbhTRQ_0Ku0AuOj';
-    const sb = window.supabase.createClient(SUPA_URL, SUPA_KEY);
-    const EMBED_MODE = new URLSearchParams(window.location.search).get('embed') === '1';
-    if (EMBED_MODE)
-        document.body.classList.add('embed-mode');
+    <footer>
+        <p>Macro: BCRA; MEP, CCL y blue, DolarApi (venta). Brecha MEP = MEP ÷ mayorista A3500 − 1.</p>
+        <p>Pizarra: Cámara Arbitral de Cereales de Rosario, precio orientativo de mercadería disponible con pago contado; (E) = estimativo, sin cotización. A3500 y MEP del mismo día de la pizarra: si falta, queda un hueco. Bonos: cierres de BYMA por 100 VN (data912; el histórico anterior al 02/12/2026 viene de IOL, Rava y Compararbonos); los D, pasados a pesos con el MEP implícito AL30/AL30D. VN por tonelada = pizarra ÷ (precio por 100 VN ÷ 100).</p>
+        <p>La variación es de precio: no suma cupones ni amortizaciones cobrados. Simulación informativa: no es una recomendación de inversión.</p>
+    </footer>
+</main>
 
-    const SERIES = {
-        reservas_bcra: {
-            section: 'fx',
-            label: 'Reservas Internacionales del BCRA',
-            desc: 'Stock de reservas internacionales informado por el BCRA.',
-            unit: 'USD millones'
-        },
-        tc_minorista: {
-            section: 'fx',
-            label: 'Tipo de Cambio Minorista',
-            desc: 'Referencia minorista por dolar estadounidense.',
-            unit: '$ por USD'
-        },
-        tc_mayorista: {
-            section: 'fx',
-            label: 'Tipo de Cambio Mayorista',
-            desc: 'Referencia mayorista por dolar estadounidense.',
-            unit: '$ por USD'
-        },
-        // Dólares financieros — fuente DolarApi.com
-        dolar_blue: {
-            section: 'fx',
-            label: 'Dólar Blue',
-            desc: 'Cotización del dólar informal (venta).',
-            unit: '$ por USD'
-        },
-        dolar_mep: {
-            section: 'fx',
-            label: 'Dólar MEP',
-            desc: 'Dólar bolsa / MEP (venta).',
-            unit: '$ por USD'
-        },
-        dolar_ccl: {
-            section: 'fx',
-            label: 'Dólar CCL',
-            desc: 'Contado con liquidación (venta).',
-            unit: '$ por USD'
-        },
-        baibar: {
-            section: 'rates',
-            label: 'BAIBAR',
-            desc: 'Tasas de interes por prestamos entre entidades financieras privadas.',
-            unit: '% n.a.'
-        },
-        tamar_priv: {
-            section: 'rates',
-            label: 'TAMAR bancos privados',
-            desc: 'Tasa de referencia del mercado mayorista en pesos de bancos privados.',
-            unit: '% n.a.'
-        },
-        tm20_priv: {
-            section: 'rates',
-            label: 'TM20 bancos privados',
-            desc: 'Tasa pagada por depositos de mas de $20 millones.',
-            unit: '% n.a.'
-        },
-        adelantos_cc: {
-            section: 'rates',
-            label: 'Adelantos en cuenta corriente',
-            desc: 'Tasa de interes de prestamos por adelantos en cuenta corriente.',
-            unit: '% n.a.'
-        },
-        inflacion_mensual: {
-            section: 'rates',
-            label: 'Inflacion mensual',
-            desc: 'Variacion mensual del IPC general.',
-            unit: '%'
-        },
-        inflacion_interanual: {
-            section: 'rates',
-            label: 'Inflacion interanual',
-            desc: 'Variacion interanual del IPC general.',
-            unit: '% i.a.'
-        },
-        rem_12m: {
-            section: 'rates',
-            label: 'Inflacion esperada REM 12 meses',
-            desc: 'Mediana REM para los proximos 12 meses.',
-            unit: '% i.a.'
-        },
-        cer: {
-            section: 'indexers',
-            label: 'CER',
-            desc: 'Coeficiente de Estabilizacion de Referencia.',
-            unit: 'indice'
-        },
-        uva: {
-            section: 'indexers',
-            label: 'UVA',
-            desc: 'Unidad de Valor Adquisitivo.',
-            unit: 'pesos'
+<script>
+const SUPA_URL = 'https://xilkjtmaruqqodnhwkbp.supabase.co';
+const SUPA_KEY = 'sb_publishable_uVUvbAkUy1zgniP0AbhTRQ_0Ku0AuOj';
+const sb = window.supabase.createClient(SUPA_URL, SUPA_KEY);
+const EMBED_MODE = new URLSearchParams(window.location.search).get('embed') === '1';
+if (EMBED_MODE) document.body.classList.add('embed-mode');
+
+// ── Formato (argentino) ─────────────────────────────────────────────
+const fmt = (n, d) => Number(n).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fechaCorta = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '—';
+const fechaLarga = iso => iso ? fechaCorta(iso) + '/' + iso.slice(0, 4) : '—';
+const MESES_NOMBRE = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function pct(x) {
+    const v = Math.round(x * 1000) / 10;
+    const s = fmt(Math.abs(v), 1) + '%';
+    return v > 0 ? '+' + s : (v < 0 ? '−' + s : s);
+}
+function colorDe(x) {
+    const v = Math.round(x * 1000);
+    return v > 0 ? 'var(--verde-l)' : (v < 0 ? 'var(--rojo-l)' : 'var(--tenue)');
+}
+
+// ── Cálculo puro (sin DOM): window.CTXGranos, para las pruebas ──────
+const Calc = {
+    // Fin = última pizarra; inicio = la última rueda en o antes del mismo día del mes anterior.
+    ventana(fechas) {
+        const fs = [...new Set(fechas)].sort();
+        if (!fs.length) return null;
+        const fin = fs[fs.length - 1];
+        const [y, m, d] = fin.split('-').map(Number);
+        const ultimoDia = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
+        const tope = new Date(Date.UTC(y, m - 2, Math.min(d, ultimoDia))).toISOString().slice(0, 10);
+        const previas = fs.filter(f => f <= tope);
+        const ini = previas.length ? previas[previas.length - 1] : fs[0];
+        return { ini, fin, fechas: fs.filter(f => f >= ini) };
+    },
+    variacion(vals) {
+        let a = 0, b = vals.length - 1;
+        while (a < vals.length && vals[a] == null) a++;
+        while (b >= 0 && vals[b] == null) b--;
+        if (a >= b) return null;
+        return { ini: vals[a], fin: vals[b], kIni: a, kFin: b, v: vals[b] / vals[a] - 1, parcial: a > 0 };
+    },
+    spark(vals, w, h) {
+        const pts = [];
+        vals.forEach((v, i) => { if (v != null) pts.push([i, v]); });
+        if (pts.length < 2) return { line: '', area: '' };
+        const ys = pts.map(p => p[1]);
+        const lo = Math.min(...ys), hi = Math.max(...ys), span = (hi - lo) || 1, n = vals.length - 1;
+        const xy = pts.map(p => [p[0] / n * w, h - 2 - (p[1] - lo) / span * (h - 4)]);
+        const line = xy.map((p, k) => (k ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+        const a = xy[xy.length - 1], b = xy[0];
+        return { line, area: line + ' L' + a[0].toFixed(1) + ' ' + h + ' L' + b[0].toFixed(1) + ' ' + h + ' Z' };
+    },
+    // datos: { pizarra: [{fecha_mercado, producto, precio_ars, es_estimado, sin_cotizacion}],
+    //          a3500: {fecha: valor}, mep: {fecha: valor}, cot: [{fecha, especie, familia, vencimiento, estado, cierre_pesos_100vn}] }
+    granos(datos) {
+        const piz = (datos.pizarra || []).filter(r => Number(r.precio_ars) > 0);
+        const ven = Calc.ventana(piz.filter(r => r.producto === 'Soja').map(r => r.fecha_mercado));
+        if (!ven) return null;
+        const diasBonos = new Set((datos.cot || []).map(r => r.fecha));
+        const mepOk = f => datos.mep[f] != null && (!diasBonos.size || diasBonos.has(f));
+        const out = { ini: ven.ini, fin: ven.fin, fechas: ven.fechas, granos: {} };
+        for (const [id, prod, nombre] of [['soja', 'Soja', 'Soja'], ['trigo', 'Trigo', 'Trigo'], ['maiz', 'Maiz', 'Maíz']]) {
+            const fila = {};
+            for (const r of piz) if (r.producto === prod) fila[r.fecha_mercado] = r;
+            const pz = ven.fechas.map(f => fila[f] ? Number(fila[f].precio_ars) : null);
+            const est = ven.fechas.map(f => !!(fila[f] && (fila[f].es_estimado || fila[f].sin_cotizacion)));
+            const usdA = ven.fechas.map((f, i) => pz[i] != null && datos.a3500[f] != null ? pz[i] / datos.a3500[f] : null);
+            const usdM = ven.fechas.map((f, i) => pz[i] != null && mepOk(f) ? pz[i] / datos.mep[f] : null);
+            const porEspecie = {};
+            for (const r of datos.cot || []) {
+                if (r.cierre_pesos_100vn == null || r.estado === 'pausado' || r.vencimiento <= ven.fin) continue;
+                (porEspecie[r.especie] = porEspecie[r.especie] || { meta: r, px: {} }).px[r.fecha] = Number(r.cierre_pesos_100vn);
+            }
+            const bonos = Object.values(porEspecie).map(({ meta, px }) => {
+                const vn = ven.fechas.map((f, i) => pz[i] != null && px[f] ? pz[i] / (px[f] / 100) : null);
+                return { especie: meta.especie, familia: meta.familia, vencimiento: meta.vencimiento, vn, var: Calc.variacion(vn) };
+            }).filter(b => b.var).sort((a, b) => a.vencimiento.localeCompare(b.vencimiento) || a.especie.localeCompare(b.especie));
+            out.granos[id] = { nombre, pz, est, usdA, usdM, vP: Calc.variacion(pz), vA: Calc.variacion(usdA), vM: Calc.variacion(usdM), bonos };
         }
-    };
+        const fx = serie => Calc.variacion(ven.fechas.map(f => serie[f] != null ? serie[f] : null));
+        out.fxA = fx(datos.a3500);
+        out.fxM = fx(Object.fromEntries(Object.entries(datos.mep).filter(([f]) => mepOk(f))));
+        return out;
+    },
+    ranking(g) {
+        const items = [
+            { label: 'Pesos', v: g.vP, moneda: true },
+            { label: 'Dólar A3500', v: g.vA, moneda: true },
+            { label: 'Dólar MEP', v: g.vM, moneda: true },
+            ...g.bonos.map(b => ({ label: b.especie, v: b.var, moneda: false })),
+        ].filter(x => x.v && !x.v.parcial);
+        return items.map(x => ({ ...x, v: x.v.v })).sort((a, b) => b.v - a.v);
+    },
+};
+window.CTXGranos = Calc;
 
-    // Etiquetas cortas para el gráfico
-    const GRAPH_LABELS = {
-        tc_mayorista:         'Mayorista',
-        tc_minorista:         'Minorista',
-        dolar_blue:           'Blue',
-        dolar_mep:            'MEP',
-        dolar_ccl:            'CCL',
-        tamar_priv:           'TAMAR',
-        tm20_priv:            'TM20',
-        rem_12m:              'REM 12m',
-        inflacion_interanual: 'Inflac. i/a',
-        adelantos_cc:         'Adelantos CC'
-    };
+// ── Macro BCRA (compacto) ───────────────────────────────────────────
+const MACRO = {
+    fx: [
+        ['reservas_bcra', 'Reservas internacionales', 0, 'USD M', true],
+        ['tc_mayorista', 'Oficial A3500', 2],
+        ['tc_minorista', 'Minorista', 2],
+        ['dolar_mep', 'MEP', 2],
+        ['dolar_ccl', 'CCL', 2],
+        ['dolar_blue', 'Blue', 2],
+    ],
+    tasas: [
+        ['baibar', 'BAIBAR', 2, '%'], ['tamar_priv', 'TAMAR privados', 2, '%'], ['tm20_priv', 'TM20 privados', 2, '%'], ['adelantos_cc', 'Adelantos cc', 2, '%'],
+        ['inflacion_mensual', 'IPC mensual', 1, '%'], ['inflacion_interanual', 'Inflación i.a.', 1, '%'], ['rem_12m', 'REM 12 meses', 1, '%'],
+    ],
+    coef: [['cer', 'CER', 2, 'índice'], ['uva', 'UVA', 2, '$']],
+};
+const ES_TASA = new Set(['baibar', 'tamar_priv', 'tm20_priv', 'adelantos_cc']);
 
-    function formatDate(value) {
-        if (!value) return '--';
-        const d = new Date(value + 'T12:00:00');
-        return d.toLocaleDateString('es-AR');
-    }
+function statHtml(etiqueta, valor, unidad, ancho, notaFecha) {
+    return `<div class="stat${ancho ? ' ancho' : ''}"><div class="stat-k">${esc(etiqueta)}</div><div class="stat-v">${valor}${unidad || notaFecha ? `<span class="stat-u">${esc([unidad, notaFecha].filter(Boolean).join(' · '))}</span>` : ''}</div></div>`;
+}
+function valorMacro(cod, item, dec, unidad) {
+    const n = item ? Number(item.valor) : NaN;
+    // Un 0 en una tasa es «no hay dato», no «tasa cero» (incidente TAMAR del 16/10).
+    if (!Number.isFinite(n) || (ES_TASA.has(cod) && n <= 0)) return '—';
+    if (unidad === '%') return fmt(n, dec) + '%';
+    if (unidad === '$') return '$ ' + fmt(n, dec);
+    return fmt(n, dec);
+}
+function maxFecha(items) { return items.map(x => x && x.fecha).filter(Boolean).sort().pop() || null; }
 
-    function formatNumber(value, unit) {
-        if (value === null || value === undefined || value === '') return '—';
-        const num = Number(value);
-        if (Number.isNaN(num)) return String(value);
-        const decimals = Math.abs(num) < 10 ? 2 : 0;
-        return num.toLocaleString('es-AR', {
-            minimumFractionDigits: decimals,
-            maximumFractionDigits: decimals
-        });
-    }
+function pintarMacro(filas) {
+    const por = {};
+    for (const r of filas) por[r.codigo] = r;
+    const fxItems = MACRO.fx.map(([c]) => por[c]).filter(Boolean);
+    const fFx = maxFecha(MACRO.fx.slice(1).map(([c]) => por[c]));
+    const fxHtml = MACRO.fx.map(([c, et, dec, unidad, ancho]) => {
+        const f = por[c] && por[c].fecha;
+        const nota = c === 'reservas_bcra' && f ? fechaCorta(f) : (f && fFx && f !== fFx ? fechaCorta(f) : '');
+        return statHtml(et, valorMacro(c, por[c], dec, unidad === 'USD M' ? '' : unidad), unidad === 'USD M' ? 'USD M' : '', ancho, nota);
+    });
+    const mep = por.dolar_mep && Number(por.dolar_mep.valor), may = por.tc_mayorista && Number(por.tc_mayorista.valor);
+    fxHtml.push(statHtml('Brecha MEP', mep > 0 && may > 0 ? fmt((mep / may - 1) * 100, 1) + '%' : '—'));
+    document.getElementById('fx-stats').innerHTML = fxHtml.join('');
+    document.getElementById('fx-sub').textContent = fFx ? `$ por USD al ${fechaCorta(fFx)}` : '';
 
-    function getItem(map, code) {
-        return map[code] || null;
-    }
+    const tasas = MACRO.tasas.slice(0, 4).map(([c]) => por[c]);
+    const infl = por.inflacion_mensual;
+    document.getElementById('tasas-stats').innerHTML = MACRO.tasas.map(([c, et, dec, unidad]) => statHtml(et, valorMacro(c, por[c], dec, unidad))).join('');
+    const fT = maxFecha(tasas);
+    document.getElementById('tasas-sub').textContent = [fT ? `Tasas n.a. al ${fechaCorta(fT)}` : '', infl && infl.fecha ? `inflación de ${MESES_NOMBRE[Number(infl.fecha.slice(5, 7)) - 1]}` : ''].filter(Boolean).join(' · ');
 
-    function buildMacroRow(code, item, titleOverride) {
-        const meta = SERIES[code];
-        if (!meta || !item) return '';
-        const date = formatDate(item.fecha);
-        const value = formatNumber(item.valor, meta.unit);
-        return `
-            <div class="macro-row">
-              <div class="macro-top">
-                <div>
-                  <div class="macro-kicker">${titleOverride || meta.label}</div>
-                  <div class="macro-desc">${meta.desc}</div>
-                  <div class="macro-date">${date}</div>
-                </div>
-                <div class="macro-value">
-                  <div class="macro-main">${value}</div>
-                  <div class="macro-unit">${meta.unit}</div>
-                </div>
-              </div>
-            </div>`;
-    }
+    document.getElementById('coef-stats').innerHTML = MACRO.coef.map(([c, et, dec, unidad]) => unidad === '$' ? statHtml(et, valorMacro(c, por[c], dec, '$')) : statHtml(et, valorMacro(c, por[c], dec), unidad)).join('');
+    const fC = maxFecha(MACRO.coef.map(([c]) => por[c]));
+    document.getElementById('coef-sub').textContent = fC ? `al ${fechaCorta(fC)}` : '';
+    document.getElementById('macro-estado').textContent = fxItems.length ? 'Último dato de cada serie' : 'Sin datos en bcra_latest_valores';
+    return maxFecha(filas);
+}
 
-    function buildMiniStat(code, item, titleOverride) {
-        const meta = SERIES[code];
-        if (!meta || !item) return '';
-        return `
-            <div class="mini-stat">
-              <div class="stat-label">${titleOverride || meta.label}</div>
-              <div class="stat-reading">
-                <div class="stat-value">${formatNumber(item.valor, meta.unit)}</div>
-                <div class="stat-unit-inline">${String(meta.unit || '').toUpperCase()}</div>
-              </div>
-              <div class="stat-date">${formatDate(item.fecha)}</div>
-            </div>`;
-    }
+// ── Granos ──────────────────────────────────────────────────────────
+const FAMILIAS = [
+    ['fija', 'Tasa fija', 'LECAP y BONCAP: capitalizan y pagan al vencimiento.'],
+    ['cer', 'CER', 'Ajustan el capital por inflación. Cero cupón.'],
+    ['linked', 'Dólar linked', 'Siguen al dólar oficial A3500 y pagan en pesos.'],
+    ['hard', 'Hard dollar', 'Pagan en dólares. En pesos, con el MEP.'],
+];
+let G = null, granoActual = 'soja';
 
-    function buildGraphCard(items, title, subtitle, options={}) {
-        const valid = items.filter(item => item && item.valor !== null && item.valor !== undefined && !Number.isNaN(Number(item.valor)));
-        if (!valid.length) {
-            return `<div class="graph-card"><div class="graph-title">${title}</div><div class="graph-sub">${subtitle}</div><div class="empty-row">Todavia no hay valores cargados para graficar este tramo.</div></div>`;
-        }
-        const values = valid.map(item => Number(item.valor));
-        const maxVal = Math.max(...values);
-        const minVal = Math.min(...values);
-        const upper = maxVal >= 0 ? maxVal * 1.05 : maxVal * 0.95;
-        const lower = minVal >= 0 ? minVal * 0.95 : minVal * 1.05;
-        const span = upper - lower || 1;
-        const pos = value => ((upper - value) / span) * 100;
+function kpiHtml(titulo, sub, valor, v, ini, serie, aria) {
+    const s = Calc.spark(serie, 300, 64);
+    const d = v ? `<span class="pill" style="color:${colorDe(v.v)}">${pct(v.v)}</span>` : '<span class="pill" style="color:var(--tenue)">s/d</span>';
+    return `<section class="card kpi"><div class="kpi-head"><div><h2>${titulo}</h2><div class="kpi-sub">${sub}</div></div>${d}</div>`
+        + `<div class="kpi-valor">${valor}<small>por t</small></div>`
+        + `<svg class="spark" viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="${esc(aria)}"><path d="${s.area}" fill="rgba(212,160,23,.12)"></path><path d="${s.line}" fill="none" stroke="#f0ca60" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path></svg>`
+        + `<div class="eje"><span>${fechaCorta(G.ini)}</span><span>${fechaCorta(G.fin)}</span></div><div class="kpi-ini">${ini}</div></section>`;
+}
 
-        const pointMeta = valid.map(item => {
-            const x = Math.max(0, Math.min(100, pos(Number(item.valor))));
-            const meta = SERIES[item.codigo] || {};
-            const placement = item.placement || meta.placement || 'top';
-            return { item, x, meta, placement, level: 0 };
-        });
+function pintarGrano() {
+    const g = G.granos[granoActual];
+    const ultimo = g.pz.length - 1;
+    const eIni = g.est[0] ? ' (E)' : '';
+    const desde = v => v && v.parcial ? ` (desde ${fechaCorta(G.fechas[v.kIni])})` : '';
+    document.getElementById('tabs').innerHTML = Object.entries(G.granos).map(([id, x]) => {
+        const k = x.pz.length - 1;
+        return `<button type="button" class="tab" aria-pressed="${id === granoActual}" data-g="${id}"><b>${x.nombre}</b><span>${x.pz[k] != null ? '$ ' + fmt(x.pz[k], 0) + (x.est[k] ? ' (E)' : '') : 's/d'}</span></button>`;
+    }).join('');
+    document.querySelectorAll('#tabs .tab').forEach(b => b.addEventListener('click', () => { granoActual = b.dataset.g; pintarGrano(); }));
 
-        const threshold = options.className === 'graph-rates' ? 12 : (options.className === 'graph-fx' ? 18 : 10);
-        ['top', 'bottom'].forEach(placementKey => {
-            const bucket = pointMeta
-                .filter(p => (p.placement === 'bottom' ? 'bottom' : 'top') === placementKey)
-                .sort((a, b) => a.x - b.x);
-            let prev = null, level = 0;
-            bucket.forEach(point => {
-                if (prev && Math.abs(point.x - prev.x) < threshold) {
-                    level = (level + 1) % 3;
-                } else {
-                    level = 0;
-                }
-                point.level = level;
-                prev = point;
-            });
-        });
+    const fechasE = G.fechas.filter((f, i) => g.est[i]).map(fechaCorta);
+    const notaEl = document.getElementById('nota-est');
+    notaEl.hidden = !fechasE.length;
+    notaEl.textContent = fechasE.length ? `${g.nombre} sin cotización: la Cámara publicó un precio estimativo (E) el ${fechasE.length > 1 ? fechasE.slice(0, -1).join(', ') + ' y ' + fechasE[fechasE.length - 1] : fechasE[0]}.` : '';
 
-        const points = pointMeta.map(({item, x, meta, placement, level}) => {
-            return `
-                <div class="axis-point ${placement === 'bottom' ? 'bottom' : ''} code-${item.codigo}" style="left:calc(28px + (${x} * (100% - 56px) / 100));">
-                  <span class="tick"></span>
-                  <div class="marker-label level-${level}">
-                    <div class="marker-value">${formatNumber(item.valor)}</div>
-                    <div class="marker-name">${GRAPH_LABELS[item.codigo] || meta.label || item.codigo}</div>
-                  </div>
-                </div>`;
+    const fxTxt = (nom, v) => v ? `${nom} $ ${fmt(v.fin, 2)} · ${pct(v.v)} en el mes` : `${nom} sin datos en el mes`;
+    const vP = g.vP, vA = g.vA, vM = g.vM;
+    document.getElementById('kpis').innerHTML = [
+        kpiHtml('Pesos', 'Pizarra CAC Rosario', vP ? '$ ' + fmt(vP.fin, 0) + (g.est[ultimo] ? ' (E)' : '') : 's/d', vP,
+            vP ? 'Hace un mes: $ ' + fmt(vP.ini, 0) + eIni : '', g.pz, 'Evolución diaria de la pizarra en pesos'),
+        kpiHtml('Dólar oficial A3500', fxTxt('A3500', G.fxA), vA ? 'US$ ' + fmt(vA.fin, 1) : 's/d', vA,
+            vA ? 'Hace un mes: US$ ' + fmt(vA.ini, 1) + (vA.parcial ? desde(vA) : eIni) : '', g.usdA, 'Evolución diaria en dólares A3500'),
+        kpiHtml('Dólar MEP', fxTxt('MEP', G.fxM), vM ? 'US$ ' + fmt(vM.fin, 1) : 's/d', vM,
+            vM ? 'Hace un mes: US$ ' + fmt(vM.ini, 1) + (vM.parcial ? desde(vM) : eIni) : '', g.usdM, 'Evolución diaria en dólares MEP'),
+    ].join('');
+
+    document.getElementById('familias').innerHTML = FAMILIAS.map(([fam, titulo, desc]) => {
+        const lista = g.bonos.filter(b => b.familia === fam);
+        const filas = lista.map(b => {
+            const nota = b.var.kFin < G.fechas.length - 1 ? ` · cierre ${fechaCorta(G.fechas[b.var.kFin])}` : '';
+            const c = colorDe(b.var.v);
+            return `<div class="bono"><div class="bono-t">${esc(b.especie)} <span>${fechaLarga(b.vencimiento)}${nota}${desde(b.var)}</span></div>`
+                + `<div class="num">${fmt(b.var.fin, 0)}</div><div class="delta" style="color:${c}">${pct(b.var.v)}</div>`
+                + `<svg class="mini" viewBox="0 0 64 22" preserveAspectRatio="none" aria-hidden="true"><path d="${Calc.spark(b.vn, 64, 22).line}" fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path></svg></div>`;
         }).join('');
+        return `<div class="familia"><h3>${titulo}</h3><p>${desc}</p>${filas || '<div class="vacio">Sin bonos con cotización en el mes.</div>'}</div>`;
+    }).join('');
 
-        const cardClass = options.className ? ` ${options.className}` : '';
-        return `
-            <div class="graph-card${cardClass}">
-              <div class="graph-title">${title}</div>
-              <div class="graph-sub">${subtitle}</div>
-              <div class="axis-area">
-                <div class="axis-track"></div>
-                <div class="axis-bound left" style="left:28px;"><span class="stem"></span></div>
-                <div class="axis-bound right" style="right:28px;"><span class="stem"></span></div>
-                ${points}
-              </div>
-            </div>`;
+    const rk = Calc.ranking(g);
+    const maxAbs = Math.max(...rk.map(r => Math.abs(r.v)), 1e-9);
+    const sube = rk.filter(r => Math.round(r.v * 1000) > 0).length;
+    document.getElementById('resumen').textContent = rk.length ? `En el mes, 1 t de ${g.nombre.toLowerCase()} valió más medida en ${sube} de las ${rk.length} unidades.` : 'Sin datos suficientes para comparar el mes.';
+    document.getElementById('ranking').innerHTML = rk.map(r => {
+        const w = Math.max(Math.abs(r.v) / maxAbs * 96, 0.8), x = r.v >= 0 ? 100 : 100 - w, c = colorDe(r.v);
+        return `<li><span style="font-weight:${r.moneda ? 700 : 500};color:${r.moneda ? 'var(--oro-l)' : 'var(--texto)'}">${esc(r.label)}</span>`
+            + `<svg class="barra" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><rect x="${x.toFixed(1)}" y="2" width="${w.toFixed(1)}" height="8" fill="${c}"></rect><line x1="100" y1="0" x2="100" y2="12" stroke="rgba(220,232,245,.35)" stroke-width="1" vector-effect="non-scaling-stroke"></line></svg>`
+            + `<span class="delta" style="font-size:12px;color:${c}">${pct(r.v)}</span></li>`;
+    }).join('');
+}
+
+function errorGranos(msg) {
+    document.getElementById('ventana').innerHTML = `<span class="error">${esc(msg)}</span>`;
+}
+
+// La API devuelve hasta 1000 filas por pedido: se pide por páginas para que,
+// si se suman instrumentos, no se pierdan las ruedas más recientes.
+async function todas(armar) {
+    const out = [];
+    for (;;) {
+        const { data, error } = await armar().range(out.length, out.length + 999);
+        if (error) return { data: null, error };
+        out.push(...(data || []));
+        if (!data || data.length < 1000) return { data: out, error: null };
     }
+}
 
-    function updateSectionDate(sectionId, items) {
-        const dates = items.map(x => x.fecha).filter(Boolean).sort().reverse();
-        const compact = sectionId === 'rates-section-date' || sectionId === 'index-section-date';
-        const text = dates.length
-            ? (compact ? formatDate(dates[0]) : `Ultimo dato: ${formatDate(dates[0])}`)
-            : (compact ? '--' : 'Ultimo dato: --');
-        document.getElementById(sectionId).textContent = text;
+async function cargar() {
+    const desde = new Date(Date.now() - 50 * 86400000).toISOString().slice(0, 10);
+    const [lat, piz, ser, cot] = await Promise.all([
+        sb.from('bcra_latest_valores').select('codigo,fecha,valor').order('display_order', { ascending: true }),
+        sb.from('bcr_pizarra').select('fecha_mercado,producto,precio_ars,es_estimado,sin_cotizacion').in('producto', ['Soja', 'Trigo', 'Maiz']).gte('fecha_mercado', desde).order('fecha_mercado', { ascending: true }),
+        sb.from('bcra_series').select('id,codigo').in('codigo', ['tc_mayorista', 'dolar_mep']),
+        todas(() => sb.from('v_bonos_cotizaciones').select('fecha,especie,familia,vencimiento,estado,cierre_pesos_100vn').eq('estado', 'activo').gte('fecha', desde).order('fecha', { ascending: true }).order('especie', { ascending: true })),
+    ]);
+
+    let ultimo = null;
+    if (lat.error) document.getElementById('macro-estado').innerHTML = `<span class="error">No se pudieron cargar los indicadores: ${esc(lat.error.message)}</span>`;
+    else ultimo = pintarMacro(lat.data || []);
+
+    if (piz.error || ser.error || cot.error) return errorGranos('No se pudieron cargar los datos de granos: ' + (piz.error || ser.error || cot.error).message);
+    const ids = {};
+    for (const s of ser.data || []) ids[s.id] = s.codigo;
+    const obs = await sb.from('bcra_observaciones').select('serie_id,fecha,valor').in('serie_id', Object.keys(ids)).gte('fecha', desde).order('fecha', { ascending: true });
+    if (obs.error) return errorGranos('No se pudieron cargar los tipos de cambio: ' + obs.error.message);
+    const a3500 = {}, mep = {};
+    for (const o of obs.data || []) {
+        const v = Number(o.valor);
+        if (!(v > 0)) continue;
+        if (ids[o.serie_id] === 'tc_mayorista') a3500[o.fecha] = v; else mep[o.fecha] = v;
     }
+    G = Calc.granos({ pizarra: piz.data || [], a3500, mep, cot: cot.data || [] });
+    if (!G) return errorGranos('Todavía no hay pizarra cargada para el último mes.');
+    document.getElementById('ventana').textContent = `Variación del mes: cierre del ${fechaLarga(G.fin)} contra el del ${fechaLarga(G.ini)}`;
+    document.getElementById('meta-contra').textContent = fechaLarga(G.ini);
+    document.getElementById('meta-ultimo').textContent = fechaLarga([ultimo, G.fin].filter(Boolean).sort().pop());
+    pintarGrano();
+}
 
-    function hasValue(item) {
-        return !!(item && item.valor !== null && item.valor !== undefined && item.valor !== '');
-    }
-
-    async function loadDashboard() {
-        const status = document.getElementById('status-box');
-        try {
-            const {data, error} = await sb
-                .from('bcra_latest_valores')
-                .select('codigo,fecha,valor,nombre,unidad,categoria')
-                .order('display_order', { ascending: true });
-
-            if (error) throw error;
-
-            const normalized = (data || []).filter(r => SERIES[r.codigo]);
-            const byCode = {};
-            normalized.forEach(item => { byCode[item.codigo] = item; });
-
-            // Gráfico FX: Mayorista, Minorista, Blue, MEP, CCL (orden de menor a mayor valor esperado)
-            // Blue y CCL van abajo para evitar superposición con Mayorista/Minorista
-            const blueItem   = getItem(byCode, 'dolar_blue')  ? { ...getItem(byCode, 'dolar_blue'),  placement: 'bottom' } : null;
-            const mepItem    = getItem(byCode, 'dolar_mep')   ? { ...getItem(byCode, 'dolar_mep'),   placement: 'bottom' } : null;
-            const cclItem    = getItem(byCode, 'dolar_ccl')   ? { ...getItem(byCode, 'dolar_ccl'),   placement: 'top'    } : null;
-            const remBottom  = getItem(byCode, 'rem_12m')     ? { ...getItem(byCode, 'rem_12m'),     placement: 'bottom' } : null;
-            const iiaBottom  = getItem(byCode, 'inflacion_interanual') ? { ...getItem(byCode, 'inflacion_interanual'), placement: 'bottom' } : null;
-
-            const fxGraphItems = [
-                getItem(byCode, 'tc_mayorista'),
-                getItem(byCode, 'tc_minorista'),
-                blueItem,
-                mepItem,
-                cclItem
-            ].filter(Boolean);
-
-            const fxItems    = [getItem(byCode, 'reservas_bcra'), ...fxGraphItems].filter(Boolean);
-            const rateItems  = [getItem(byCode, 'baibar'), getItem(byCode, 'inflacion_mensual'), getItem(byCode, 'tamar_priv'), getItem(byCode, 'tm20_priv'), remBottom, iiaBottom, getItem(byCode, 'adelantos_cc')].filter(Boolean);
-            const indexItems = [getItem(byCode, 'cer'), getItem(byCode, 'uva')].filter(Boolean);
-
-            document.getElementById('section-fx').innerHTML = [
-                buildMacroRow('reservas_bcra', getItem(byCode, 'reservas_bcra')),
-                buildGraphCard(
-                    fxGraphItems,
-                    'Precios de referencia USD',
-                    '',
-                    { className: 'graph-fx' }
-                )
-            ].filter(Boolean).join('');
-
-            document.getElementById('section-rates').innerHTML = [
-                `<div class="mini-stat-grid">${[
-                    buildMiniStat('baibar', getItem(byCode, 'baibar'), 'BAIBAR'),
-                    buildMiniStat('inflacion_mensual', getItem(byCode, 'inflacion_mensual'), 'Inflacion mensual')
-                ].filter(Boolean).join('')}</div>`,
-                buildGraphCard(
-                    [getItem(byCode, 'tamar_priv'), getItem(byCode, 'tm20_priv'), remBottom, iiaBottom, getItem(byCode, 'adelantos_cc')].filter(Boolean),
-                    'Tramo grafico interno',
-                    'Tasas y expectativas del bloque central.',
-                    { className: 'graph-rates' }
-                )
-            ].filter(Boolean).join('');
-
-            document.getElementById('section-indexers').innerHTML = [
-                `<div class="mini-stat-grid index-grid">${[
-                    buildMiniStat('cer', getItem(byCode, 'cer')),
-                    buildMiniStat('uva', getItem(byCode, 'uva'))
-                ].filter(Boolean).join('')}</div>`
-            ].filter(Boolean).join('') || '<div class="empty-row">Sin datos disponibles para CER y UVA.</div>';
-
-            updateSectionDate('fx-section-date', fxItems);
-            updateSectionDate('rates-section-date', rateItems);
-            updateSectionDate('index-section-date', indexItems);
-
-            const allDates = normalized.map(x => x.fecha).filter(Boolean).sort().reverse();
-            document.getElementById('meta-updated').textContent = allDates.length ? formatDate(allDates[0]) : 'Sin datos';
-            status.textContent = normalized.length
-                ? `${normalized.length} indicadores activos desde bcra_latest_valores.`
-                : 'Sin datos en bcra_latest_valores.';
-            status.className = normalized.length ? 'status' : 'status warn';
-
-        } catch (err) {
-            console.error(err);
-            status.textContent = 'No se pudieron cargar los indicadores desde Supabase: ' + err.message;
-            status.className = 'status warn';
-        }
-    }
-
-    loadDashboard();
-    </script>
+cargar().catch(err => { console.error(err); errorGranos('Error al cargar el panel: ' + err.message); });
+</script>
 </body>
 </html>

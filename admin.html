@@ -227,6 +227,7 @@ tr:hover td { background:#f9faf6; }
       <a class="nav-item" onclick="showSection('historicos',this)">📈 Serie histórica</a>
       <a class="nav-item" onclick="showSection('pipeline',this)">🌐 Pipeline externo</a>
       <a class="nav-item" onclick="showSection('bcra',this)">🏦 BCRA / Dólar</a>
+      <a class="nav-item" onclick="showSection('bonos',this)">📉 Bonos del panel BCRA <span class="nav-badge" id="bonos-badge" style="display:none" title="Alertas abiertas"></span></a>
       <a class="nav-item" onclick="showSection('campanias',this)">🌾 Campañas</a>
       <a class="nav-item" onclick="showSection('enso',this)">🌊 Índice climático ENSO</a>
       <a class="nav-item" onclick="showSection('booster',this)">🚀 Valuaciones del Booster</a>
@@ -679,6 +680,36 @@ tr:hover td { background:#f9faf6; }
         <button class="btn" id="btn-bcra" onclick="actualizarBCRA()">↻ Actualizar BCRA ahora</button>
         <div id="bcra-status" class="tool-status"></div>
         <pre id="bcra-result" class="tool-result"></pre>
+      </div>
+    </div>
+
+    <!-- ══ SECCIÓN: BONOS DEL PANEL BCRA ══ -->
+    <div class="section" id="sec-bonos">
+      <h2 class="tool-section-title">📉 Bonos del panel BCRA</h2>
+      <p class="tool-section-sub">Los bonos soberanos con los que el panel BCRA mide los granos de pizarra. Los días hábiles a las 18:45 la función <code>actualizar-bonos</code> baja los cierres de BYMA (data912), los guarda y revisa la lista: avisa qué bono vence o venció, cuál dejó de cotizar o saltó de precio, y sugiere uno nuevo cuando un tramo (1, 3, 12 o 24 meses) de una familia queda sin bono. Nada se incorpora ni se borra solo: lo decidís acá.</p>
+
+      <div class="tool-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+          <div style="font-size:15px;font-weight:700">Alertas abiertas</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn" id="btn-bonos-seco" onclick="correrBonos('seco')" title="Baja los cierres y calcula todo sin guardar nada">Probar sin guardar</button>
+            <button class="btn" id="btn-bonos-diario" onclick="correrBonos('diario')" title="Lo mismo que el cron de las 18:45: solo guarda después de las 17:30">↻ Actualizar ahora</button>
+          </div>
+        </div>
+        <div id="bonos-alertas"><div class="tool-empty">Cargando…</div></div>
+        <div id="bonos-status" class="tool-status"></div>
+        <pre id="bonos-result" class="tool-result"></pre>
+      </div>
+
+      <div class="tool-panel">
+        <div style="font-size:15px;font-weight:700;margin-bottom:4px">Bonos que sigue el panel</div>
+        <div style="font-size:12px;color:var(--gris);margin-bottom:12px">Pausar un bono lo saca del panel y de las alertas sin perder su historia. Los vencidos salen solos.</div>
+        <div id="bonos-instrumentos"><div class="tool-empty">Cargando…</div></div>
+      </div>
+
+      <div class="tool-panel">
+        <div style="font-size:15px;font-weight:700;margin-bottom:12px">Últimas corridas</div>
+        <div id="bonos-corridas"><div class="tool-empty">Cargando…</div></div>
       </div>
     </div>
 
@@ -1342,7 +1373,9 @@ async function loadAll() {
     if (id === 'sec-historicos') cargarHistoricos();
     if (id === 'sec-pipeline')   cargarEstadoPipeline();
     if (id === 'sec-bcra')       { /* sin carga automática */ }
+    if (id === 'sec-bonos')      cargarBonos();
   }
+  actualizarBadgeBonos();
 }
 
 function updateStats() {
@@ -2055,6 +2088,7 @@ function showSection(name, el) {
     historicos:   ['Serie histórica','Historial de precios MATba por producto y posición'],
     pipeline:     ['Pipeline externo','Fuentes de datos que alimentan el contexto del Asesor IA'],
     bcra:         ['BCRA / Dólar','Actualizá variables macroeconómicas y tipos de cambio'],
+    bonos:        ['Bonos del panel BCRA','Alertas de vencimientos, sugerencias de bonos nuevos y la carga diaria de cierres'],
     campanias:    ['Campañas','Elegí la campaña activa y los vencimientos que se muestran al cliente'],
     enso:         ['Índice climático ENSO','Valor del ONI y evento por campaña, que usa el análisis condicional por clima'],
     booster:      ['Valuaciones del Booster','Qué DUPLO y qué CIERRE vio cada cliente, con los insumos de ese día'],
@@ -2073,6 +2107,7 @@ function showSection(name, el) {
   if (name === 'financiero')    finAdminIniciar();
   if (name === 'enso')          cargarEnso();
   if (name === 'booster')       cargarBoosterVal();
+  if (name === 'bonos')         cargarBonos();
 }
 
 // ── Valuaciones del Booster (tabla booster_valuaciones) ──
@@ -2723,6 +2758,275 @@ function mostrarToast(id, msg, type) {
       if (statusEl) statusEl.textContent = `✗ Error de red: ${e.message}`;
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = '↻ Actualizar BCRA ahora'; }
+    }
+  }
+
+  // ══ BONOS DEL PANEL BCRA ══════════════════════════════════
+  // Tablas bonos_instrumentos, bonos_alertas y bonos_corridas. Las alertas y las
+  // sugerencias las escribe la Edge Function actualizar-bonos (cron de las 18:45,
+  // días hábiles). Lo que se decide acá (incorporar, pausar, marcar como vista) lo
+  // escribe el admin con su sesión: las políticas RLS solo se lo permiten a
+  // private.is_admin(). Los botones pasan índices, nunca texto, al onclick.
+  const BONOS_TIPOS = {
+    vencido:        ['Venció', 'badge-rech'],
+    por_vencer:     ['Por vencer', 'badge-pend'],
+    sin_cotizacion: ['Sin cotización', 'badge-rech'],
+    salto_precio:   ['Salto de precio', 'badge-pend'],
+    sugerencia:     ['Sugerencia', 'badge-conf'],
+    proceso:        ['Falla del proceso', 'badge-rech'],
+  };
+  const BONOS_FAMILIAS = { fija: 'Tasa fija', cer: 'CER', linked: 'Dólar linked', hard: 'Hard dollar' };
+  const BONOS_ESTADOS = { activo: 'badge-conf', pausado: 'badge-pend', vencido: 'badge-rech' };
+  let _bonosAlertas = [], _bonosInst = [];
+
+  const bonosFecha = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—';
+  const bonosHora  = ts => ts ? new Date(ts).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  const bonosHoy   = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+  const bonosNum   = (v, d) => v == null ? '—' : Number(v).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const bonosEstado = msg => { const st = document.getElementById('bonos-status'); if (st) st.textContent = msg; };
+
+  async function actualizarBadgeBonos() {
+    const el = document.getElementById('bonos-badge');
+    if (!el || !sb) return;
+    const { count, error } = await sb.from('bonos_alertas').select('id', { count: 'exact', head: true }).eq('estado', 'abierta');
+    if (error || !count) { el.style.display = 'none'; return; }
+    el.textContent = count;
+    el.style.display = 'flex';
+  }
+
+  async function cargarBonos() {
+    initSupabase();
+    const contA = document.getElementById('bonos-alertas');
+    const contI = document.getElementById('bonos-instrumentos');
+    const contC = document.getElementById('bonos-corridas');
+    if (!contA) return;
+    const desde = new Date(Date.now() - 12 * 86400000).toISOString().slice(0, 10);
+    const [al, ins, cot, cor] = await Promise.all([
+      sb.from('bonos_alertas').select('id,tipo,especie,detalle,datos,created_at').eq('estado', 'abierta').order('created_at', { ascending: false }),
+      sb.from('bonos_instrumentos').select('especie,familia,emisor,moneda_cotizacion,vencimiento,vencimiento_aproximado,horizonte,estado,orden,notas'),
+      sb.from('bonos_cotizaciones').select('especie,fecha,cierre_original,cierre_pesos_100vn,moneda_cotizacion').gte('fecha', desde).order('fecha', { ascending: false }),
+      sb.from('bonos_corridas').select('id,inicio,fin,fecha_rueda,ok,modo,resumen').order('inicio', { ascending: false }).limit(10),
+    ]);
+    const err = al.error || ins.error || cot.error || cor.error;
+    if (err) {
+      contA.innerHTML = `<div class="tool-empty">No se pudo leer: ${esc(err.message)}</div>`;
+      contI.innerHTML = contC.innerHTML = '';
+      return;
+    }
+    const orden = Object.keys(BONOS_FAMILIAS);
+    _bonosInst = (ins.data || []).sort((a, b) => orden.indexOf(a.familia) - orden.indexOf(b.familia)
+      || String(a.vencimiento).localeCompare(String(b.vencimiento)) || a.especie.localeCompare(b.especie));
+    _bonosAlertas = al.data || [];
+    const indice = especie => _bonosInst.findIndex(b => b.especie === especie);
+
+    // Alertas abiertas
+    contA.innerHTML = !_bonosAlertas.length
+      ? '<div class="tool-empty">No hay alertas abiertas.</div>'
+      : '<div class="table-wrap"><table class="data-table"><thead><tr><th>Tipo</th><th>Bono</th><th>Detalle</th><th>Desde</th><th></th></tr></thead><tbody>'
+        + _bonosAlertas.map(a => {
+            const [nombre, clase] = BONOS_TIPOS[a.tipo] || [a.tipo, 'badge-pend'];
+            const d = a.datos || {};
+            const extra = a.tipo === 'sugerencia'
+              ? `<div style="font-size:11px;color:var(--gris);margin-top:3px">Último cierre ${d.moneda === 'USD' ? 'US$' : '$'} ${bonosNum(d.ultimo_cierre, 2)} por 100 VN · volumen ${bonosNum(d.volumen, 0)}</div>`
+              : '';
+            let acciones = `<button class="btn-sm btn-editar" onclick="marcarAlertaBonos(${Number(a.id)},'resuelta')">Marcar vista</button>`;
+            if (a.tipo === 'sugerencia') {
+              acciones = `<button class="btn-sm btn-aprobar" onclick="incorporarSugerenciaBonos(${Number(a.id)})">Incorporar</button> `
+                       + `<button class="btn-sm btn-rechazar" onclick="marcarAlertaBonos(${Number(a.id)},'descartada')">Descartar</button>`;
+            }
+            const k = a.especie ? indice(a.especie) : -1;
+            if (a.tipo === 'sin_cotizacion' && k >= 0 && _bonosInst[k].estado === 'activo') {
+              acciones = `<button class="btn-sm btn-rechazar" onclick="pausarBono(${k},${Number(a.id)})">Pausar bono</button> ` + acciones;
+            }
+            return `<tr>
+              <td style="white-space:nowrap"><span class="${clase}">${esc(nombre)}</span></td>
+              <td style="font-weight:700;white-space:nowrap">${esc(a.especie || '—')}</td>
+              <td style="font-size:12px;max-width:520px">${esc(a.detalle)}${extra}</td>
+              <td style="font-size:12px;color:var(--gris);white-space:nowrap">${bonosHora(a.created_at)}</td>
+              <td style="white-space:nowrap">${acciones}</td></tr>`;
+          }).join('')
+        + '</tbody></table></div>';
+
+    // Bonos que sigue el panel
+    const ultimo = {};
+    for (const c of cot.data || []) if (!ultimo[c.especie]) ultimo[c.especie] = c;
+    const hoy = bonosHoy();
+    const diasA = f => Math.round((Date.parse(f + 'T00:00:00Z') - Date.parse(hoy + 'T00:00:00Z')) / 86400000);
+    contI.innerHTML = !_bonosInst.length
+      ? '<div class="tool-empty">No hay bonos cargados.</div>'
+      : '<div class="table-wrap"><table class="data-table"><thead><tr><th>Bono</th><th>Familia</th><th>Emisor</th><th>Vencimiento</th><th>Días</th><th>Tramo</th><th>Estado</th><th>Último cierre (por 100 VN)</th><th></th></tr></thead><tbody>'
+        + _bonosInst.map((b, i) => {
+            const u = ultimo[b.especie];
+            const cierre = !u ? '—'
+              : `${bonosFecha(u.fecha).slice(0, 5)} · ${u.moneda_cotizacion === 'USD' ? 'US$ ' + bonosNum(u.cierre_original, 2) + ' = ' : ''}$ ${bonosNum(u.cierre_pesos_100vn, 0)}`;
+            const dd = diasA(b.vencimiento);
+            const acc = b.estado === 'activo' ? `<button class="btn-sm btn-editar" onclick="pausarBono(${i})">Pausar</button>`
+                      : b.estado === 'pausado' ? `<button class="btn-sm btn-aprobar" onclick="reactivarBono(${i})">Reactivar</button>` : '';
+            const fecha = b.estado !== 'vencido' ? ` <button class="btn-sm btn-editar" onclick="editarVencimientoBono(${i})" title="Corregir la fecha de vencimiento">Fecha</button>` : '';
+            return `<tr${b.estado !== 'activo' ? ' style="opacity:.6"' : ''}>
+              <td style="font-weight:700;white-space:nowrap" title="${esc(b.notas || '')}">${esc(b.especie)}</td>
+              <td>${esc(BONOS_FAMILIAS[b.familia] || b.familia)}</td>
+              <td>${esc(b.emisor)}</td>
+              <td style="white-space:nowrap">${bonosFecha(b.vencimiento)}${b.vencimiento_aproximado ? ' <span style="font-size:11px;color:var(--gris)">aprox.</span>' : ''}</td>
+              <td style="${b.estado === 'activo' && dd <= 30 ? 'color:var(--rojo);font-weight:700' : ''}">${b.estado === 'vencido' ? '—' : dd}</td>
+              <td>${esc(b.horizonte || '—')}</td>
+              <td><span class="${BONOS_ESTADOS[b.estado] || 'badge-pend'}">${esc(b.estado)}</span></td>
+              <td style="font-size:12px;white-space:nowrap">${cierre}</td>
+              <td style="white-space:nowrap">${acc}${fecha}</td></tr>`;
+          }).join('')
+        + '</tbody></table></div>';
+
+    // Últimas corridas
+    const corr = cor.data || [];
+    contC.innerHTML = !corr.length
+      ? '<div class="tool-empty">Todavía no corrió.</div>'
+      : '<div class="table-wrap"><table class="data-table"><thead><tr><th>Inicio</th><th>Modo</th><th>Resultado</th><th>Rueda</th><th>Cierres</th><th>Alertas</th></tr></thead><tbody>'
+        + corr.map(c => {
+            const r = c.resumen || {};
+            const res = c.fin == null
+              ? (Date.now() - Date.parse(c.inicio) < 10 * 60000 ? '<span class="badge-pend">en curso</span>' : '<span class="badge-rech">sin cerrar</span>')
+              : c.ok ? '<span class="badge-conf">ok</span>'
+              : `<span class="badge-rech">error</span> <span style="font-size:11px;color:var(--gris)">${esc(r.error || '')}</span>`;
+            const cierres = c.modo === 'seco' ? `${r.cotizaciones ?? '—'} (sin guardar)` : r.sin_rueda ? 'sin rueda (feriado)' : (r.guardadas ?? '—');
+            const alertas = c.modo === 'seco' ? '—' : `${r.alertas_nuevas ?? 0} nuevas · ${r.alertas_resueltas ?? 0} cerradas`;
+            return `<tr><td style="white-space:nowrap">${bonosHora(c.inicio)}</td><td>${esc(c.modo || '')}</td><td>${res}</td>`
+              + `<td>${bonosFecha(c.fecha_rueda)}</td><td>${esc(cierres)}</td><td style="font-size:12px">${esc(alertas)}</td></tr>`;
+          }).join('')
+        + '</tbody></table></div>';
+    actualizarBadgeBonos();
+  }
+
+  async function bonosUid() {
+    const { data } = await sb.auth.getUser();
+    return data?.user?.id || null;
+  }
+
+  async function cerrarAlertaBonos(id, estado) {
+    return sb.from('bonos_alertas')
+      .update({ estado, resuelta_at: new Date().toISOString(), resuelta_por: await bonosUid() })
+      .eq('id', id).select('id');
+  }
+
+  async function marcarAlertaBonos(id, estado) {
+    const { data, error } = await cerrarAlertaBonos(id, estado);
+    if (error || !data || !data.length) bonosEstado('✗ No se pudo cambiar la alerta' + (error ? ': ' + error.message : ' (¿sesión vencida?)'));
+    else bonosEstado(estado === 'descartada'
+      ? '✓ Sugerencia descartada: ese bono no se vuelve a sugerir por 90 días.'
+      : '✓ Alerta marcada como vista.');
+    cargarBonos();
+  }
+
+  // Ticker en pesos de una especie D: AO27D → AO27, BPA7D → BPOA7 (solo referencia).
+  function bonosEspeciePesos(e) {
+    let m;
+    if ((m = e.match(/^(AO\d{2})D$/))) return m[1];
+    if ((m = e.match(/^BP([A-D])(\d)D$/))) return `BPO${m[1]}${m[2]}`;
+    return null;
+  }
+
+  async function incorporarSugerenciaBonos(id) {
+    const a = _bonosAlertas.find(x => x.id === id);
+    const d = a && a.datos;
+    if (!d || !d.especie) return;
+    const aviso = d.aproximado ? '\n\nLa fecha sale del nombre del bono y es aproximada: confirmala con el prospecto o en BYMA antes de aceptar.' : '';
+    const resp = prompt(`Incorporar ${d.especie} (${d.tipo}) al panel, en el tramo de ${d.tramo} de ${BONOS_FAMILIAS[d.familia] || d.familia}.\n\nFecha de vencimiento (aaaa-mm-dd):${aviso}`, d.vencimiento_estimado || '');
+    if (resp == null) return;
+    const v = resp.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v)) || v <= bonosHoy()) {
+      bonosEstado('✗ La fecha tiene que ser aaaa-mm-dd y posterior a hoy.');
+      return;
+    }
+    const mismos = _bonosInst.filter(b => b.familia === d.familia);
+    const fila = {
+      especie: d.especie,
+      familia: d.familia,
+      emisor: /^BP[A-D]\dD$/.test(d.especie) ? 'BCRA' : 'Tesoro',
+      moneda_cotizacion: d.moneda === 'USD' ? 'USD' : 'ARS',
+      especie_pesos: bonosEspeciePesos(d.especie),
+      vencimiento: v,
+      vencimiento_aproximado: !!d.aproximado && v === d.vencimiento_estimado,
+      horizonte: ['1m', '3m', '12m', '24m'].includes(d.tramo) ? d.tramo : null,
+      estado: 'activo',
+      orden: Math.max(0, ...mismos.map(b => Number(b.orden) || 0)) + 1,
+      fuente: 'data912',
+      notas: `Incorporado el ${bonosFecha(bonosHoy())} desde una sugerencia del sistema (${d.tipo}, tramo ${d.tramo}).`,
+    };
+    const { error } = await sb.from('bonos_instrumentos').insert(fila);
+    if (error) { bonosEstado('✗ No se pudo incorporar: ' + error.message); return; }
+    await cerrarAlertaBonos(id, 'resuelta');
+    bonosEstado(`✓ ${d.especie} incorporado. Su cierre se guarda desde la próxima rueda; el panel lo muestra con dos ruedas cargadas y lo suma al ranking del mes cuando tenga el mes completo.`);
+    cargarBonos();
+  }
+
+  async function cambiarEstadoBono(i, estado, alertaId) {
+    const b = _bonosInst[i];
+    if (!b) return;
+    const { data, error } = await sb.from('bonos_instrumentos').update({ estado }).eq('especie', b.especie).select('especie');
+    if (error || !data || !data.length) {
+      bonosEstado('✗ No se pudo cambiar el estado' + (error ? ': ' + error.message : ' (¿sesión vencida?)'));
+      return;
+    }
+    if (alertaId) await cerrarAlertaBonos(alertaId, 'resuelta');
+    bonosEstado(estado === 'pausado'
+      ? `✓ ${b.especie} pausado: deja de verse en el panel y de cargarse. Su historia queda guardada.`
+      : `✓ ${b.especie} reactivado: se vuelve a cargar desde la próxima rueda.`);
+    cargarBonos();
+  }
+
+  function pausarBono(i, alertaId) {
+    const b = _bonosInst[i];
+    if (!b || !confirm(`¿Pausar ${b.especie}?\n\nDeja de mostrarse en el panel y de cargarse todos los días. Su historia queda guardada y se puede reactivar.`)) return;
+    cambiarEstadoBono(i, 'pausado', alertaId);
+  }
+
+  function reactivarBono(i) {
+    const b = _bonosInst[i];
+    if (!b) return;
+    if (b.vencimiento < bonosHoy()) { bonosEstado(`✗ ${b.especie} ya venció: no se puede reactivar.`); return; }
+    cambiarEstadoBono(i, 'activo');
+  }
+
+  async function editarVencimientoBono(i) {
+    const b = _bonosInst[i];
+    if (!b) return;
+    const v = (prompt(`Fecha de vencimiento de ${b.especie} (aaaa-mm-dd):`, b.vencimiento) || '').trim();
+    if (!v || v === b.vencimiento) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v))) { bonosEstado('✗ La fecha tiene que ser aaaa-mm-dd.'); return; }
+    const { data, error } = await sb.from('bonos_instrumentos').update({ vencimiento: v, vencimiento_aproximado: false }).eq('especie', b.especie).select('especie');
+    bonosEstado(error || !data || !data.length
+      ? '✗ No se pudo guardar la fecha' + (error ? ': ' + error.message : ' (¿sesión vencida?)')
+      : `✓ ${b.especie} vence el ${bonosFecha(v)}.`);
+    cargarBonos();
+  }
+
+  // Corre la Edge Function a mano: 'seco' calcula sin guardar; 'diario' hace lo
+  // mismo que el cron (solo guarda después de las 17:30 de Argentina).
+  async function correrBonos(modo) {
+    const btn = document.getElementById(modo === 'seco' ? 'btn-bonos-seco' : 'btn-bonos-diario');
+    const res = document.getElementById('bonos-result');
+    if (btn) btn.disabled = true;
+    if (res) res.style.display = 'none';
+    bonosEstado(modo === 'seco' ? '⏳ Bajando cierres y calculando, sin guardar…' : '⏳ Bajando cierres de data912…');
+    try {
+      const r = await fetch(FUNCTIONS_URL + '/actualizar-bonos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SUPA_KEY, 'apikey': SUPA_KEY },
+        body: JSON.stringify(modo === 'seco' ? { modo: 'seco' } : {}),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (d.omitida) bonosEstado('No se corrió: ' + d.motivo + '.');
+      else if (d.ok && modo === 'seco') bonosEstado(`✓ Prueba sin guardar: ${d.cotizaciones} cierres · ${(d.por_vencer || []).length} por vencer · ${(d.sin_cotizacion || []).length} sin cotización · ${(d.sugerencias || []).length} sugerencias.`);
+      else if (d.ok) bonosEstado(d.sin_rueda
+        ? '✓ data912 repite la rueda anterior (feriado): no se guardó nada.'
+        : `✓ ${d.guardadas} cierres guardados · ${d.alertas_nuevas} alertas nuevas · ${d.alertas_resueltas} cerradas.`);
+      else bonosEstado('✗ ' + (d.error || ('HTTP ' + r.status)));
+      const { filas, ...resto } = d;
+      if (res) { res.textContent = JSON.stringify(resto, null, 2); res.style.display = 'block'; }
+    } catch (e) {
+      bonosEstado('✗ Error de red: ' + e.message);
+    } finally {
+      if (btn) btn.disabled = false;
+      cargarBonos();
     }
   }
 
