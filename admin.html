@@ -709,6 +709,29 @@ tr:hover td { background:#f9faf6; }
       </div>
 
       <div class="tool-panel">
+        <div style="font-size:15px;font-weight:700;margin-bottom:4px">Selectores de tasa de la curva</div>
+        <div style="font-size:12px;color:var(--gris);margin-bottom:12px">Rango de los dos selectores con los que la curva de rendimientos trae a hoy lo que valdría 1 t al vencimiento de cada bono. Tasa efectiva anual, en %. «Inicial» es donde arranca el selector cada vez que alguien abre el panel: lo que el productor mueve no se guarda. El selector avanza de a 0,25 puntos si el rango es de hasta 15 puntos, y de a 0,5 si es más ancho; el inicial se redondea a ese paso. Si un rango no tiene sentido (mínimo mayor o igual al máximo), el panel usa el que trae por defecto.</div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+            <div style="min-width:190px;font-size:13px;font-weight:700;padding-bottom:9px">Pesos <span style="font-weight:400;color:var(--gris)">· tasa fija y CER</span></div>
+            <div><label class="modal-label" for="cd-pesos-min" style="display:block;margin-bottom:5px">Mínimo %</label><input type="number" step="0.25" min="0" max="200" class="modal-input" id="cd-pesos-min" placeholder="10" style="max-width:100px"></div>
+            <div><label class="modal-label" for="cd-pesos-max" style="display:block;margin-bottom:5px">Máximo %</label><input type="number" step="0.25" min="0" max="200" class="modal-input" id="cd-pesos-max" placeholder="40" style="max-width:100px"></div>
+            <div><label class="modal-label" for="cd-pesos-ini" style="display:block;margin-bottom:5px">Inicial %</label><input type="number" step="0.25" min="0" max="200" class="modal-input" id="cd-pesos-ini" placeholder="25" style="max-width:100px"></div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+            <div style="min-width:190px;font-size:13px;font-weight:700;padding-bottom:9px">Dólares <span style="font-weight:400;color:var(--gris)">· linked y hard dollar</span></div>
+            <div><label class="modal-label" for="cd-usd-min" style="display:block;margin-bottom:5px">Mínimo %</label><input type="number" step="0.25" min="0" max="200" class="modal-input" id="cd-usd-min" placeholder="2" style="max-width:100px"></div>
+            <div><label class="modal-label" for="cd-usd-max" style="display:block;margin-bottom:5px">Máximo %</label><input type="number" step="0.25" min="0" max="200" class="modal-input" id="cd-usd-max" placeholder="15" style="max-width:100px"></div>
+            <div><label class="modal-label" for="cd-usd-ini" style="display:block;margin-bottom:5px">Inicial %</label><input type="number" step="0.25" min="0" max="200" class="modal-input" id="cd-usd-ini" placeholder="8" style="max-width:100px"></div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <button class="btn" id="btn-curva-desc" onclick="guardarCurvaDesc()">Guardar rangos</button>
+            <div id="curva-desc-status" class="tool-status" style="margin:0"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tool-panel">
         <div style="font-size:15px;font-weight:700;margin-bottom:12px">Últimas corridas</div>
         <div id="bonos-corridas"><div class="tool-empty">Cargando…</div></div>
       </div>
@@ -2796,8 +2819,52 @@ function mostrarToast(id, msg, type) {
     el.style.display = 'flex';
   }
 
+  // ── Selectores de tasa de la curva (parametros_mercado, claves curva_desc_*) ──
+  // El panel BCRA lee estas seis filas; si faltan o el rango no tiene sentido, usa los mismos valores por defecto.
+  const CURVA_DESC_DEF = { pesos: { min: 10, max: 40, ini: 25 }, usd: { min: 2, max: 15, ini: 8 } };
+  const CURVA_DESC_TXT = { pesos: 'pesos y CER', usd: 'dólar linked y hard' };
+  const CURVA_DESC_CLAVES = ['pesos', 'usd'].flatMap(g => ['min', 'max', 'ini'].map(k => `curva_desc_${g}_${k}`));
+  async function cargarCurvaDesc() {
+    const st = document.getElementById('curva-desc-status');
+    if (!st) return;
+    st.textContent = '';
+    const { data, error } = await sb.from('parametros_mercado').select('clave,valor,updated_at').in('clave', CURVA_DESC_CLAVES);
+    const v = {};
+    for (const f of (error ? [] : data) || []) v[f.clave] = f;
+    for (const g of ['pesos', 'usd']) for (const k of ['min', 'max', 'ini']) {
+      const f = v[`curva_desc_${g}_${k}`];
+      document.getElementById(`cd-${g}-${k}`).value = f ? Number(f.valor) : CURVA_DESC_DEF[g][k];
+    }
+    if (error) st.textContent = '✗ No se pudieron leer los rangos (' + error.message + '): se muestran los valores por defecto.';
+    else if (Object.keys(v).length < CURVA_DESC_CLAVES.length) st.textContent = 'Todavía no están todos en la base: se muestran los valores por defecto, que son los que usa el panel.';
+    else st.textContent = 'Última modificación: ' + bonosHora(Object.values(v).map(f => f.updated_at).sort().pop());
+  }
+  async function guardarCurvaDesc() {
+    const st = document.getElementById('curva-desc-status'), btn = document.getElementById('btn-curva-desc');
+    const val = id => { const t = String(document.getElementById(id).value).trim().replace(',', '.'); return t === '' ? NaN : Number(t); };
+    const filas = [];
+    for (const g of ['pesos', 'usd']) {
+      const min = val(`cd-${g}-min`), max = val(`cd-${g}-max`), ini = val(`cd-${g}-ini`), nom = CURVA_DESC_TXT[g];
+      if (![min, max, ini].every(Number.isFinite)) { st.textContent = `✗ Completá mínimo, máximo e inicial de ${nom}.`; return; }
+      if (min < 0 || max > 200) { st.textContent = `✗ En ${nom}, las tasas van de 0% a 200%.`; return; }
+      if (!(max > min)) { st.textContent = `✗ En ${nom}, el máximo tiene que ser mayor que el mínimo.`; return; }
+      if (ini < min || ini > max) { st.textContent = `✗ En ${nom}, el inicial tiene que estar entre el mínimo y el máximo.`; return; }
+      const desc = { min: `tasa mínima del selector para ${nom}`, max: `tasa máxima del selector para ${nom}`, ini: `tasa con la que arranca el selector de ${nom}` };
+      for (const [k, x] of [['min', min], ['max', max], ['ini', ini]]) {
+        filas.push({ clave: `curva_desc_${g}_${k}`, valor: x, unidad: '% efectiva anual', descripcion: 'Curva de rendimientos: ' + desc[k], fuente: 'CTX; editable desde el admin' });
+      }
+    }
+    initSupabase();
+    btn.disabled = true;
+    st.textContent = '⏳ Guardando…';
+    const { error } = await sb.from('parametros_mercado').upsert(filas, { onConflict: 'clave' });
+    btn.disabled = false;
+    st.textContent = error ? '✗ No se pudo guardar: ' + error.message : '✓ Guardados. El panel los toma la próxima vez que se abre.';
+  }
+
   async function cargarBonos() {
     initSupabase();
+    cargarCurvaDesc();   // independiente del resto: si los bonos fallan, los rangos igual se ven
     const contA = document.getElementById('bonos-alertas');
     const contI = document.getElementById('bonos-instrumentos');
     const contC = document.getElementById('bonos-corridas');

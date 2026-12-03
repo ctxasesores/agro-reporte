@@ -19,6 +19,13 @@
       dólar A3500 y MEP (bcra_observaciones) y en nominales de bonos soberanos
       (v_bonos_cotizaciones, que carga la Edge Function actualizar-bonos), con su
       variación en el último mes.
+      Curva de rendimientos: dos selectores de tasa (pesos y CER; dólar linked
+      y hard) traen a hoy el valor de 1 t al vencimiento de cada bono, con
+      descuento compuesto. El rango y el valor inicial de cada selector salen de
+      parametros_mercado (claves curva_desc_*, editables en el admin); si no
+      están, se usan 10% a 40% (inicial 25%) y 2% a 15% (inicial 8%). Lo que
+      se mueve son los gráficos: las tablas no cambian. La tasa elegida no se
+      guarda: cada vez que se abre el panel arranca en el valor inicial.
       «Descargar PNG» guarda todo el panel como imagen, tal como se ve (grano
       elegido y ancho de pantalla), con una línea de fuente y fecha al pie. La
       librería (js/html-to-image.min.js, copia local) se baja recién al primer clic.
@@ -145,6 +152,30 @@
     .curva-tabla td.valor { color: var(--oro-l); font-weight: 700; }
     .curva-tabla td span { margin-left: 4px; font-size: 11px; color: var(--tenue); }
     @media (max-width: 560px) { .curva-tabla .opc { display: none; } }
+    /* Selectores de tasa y valor presente */
+    .tasa-ctl { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "txt in val"; align-items: center; gap: 6px 18px; padding: 10px 14px; border-radius: 14px; background: rgba(212,160,23,.06); border: 1px solid rgba(212,160,23,.24); }
+    .tasa-txt { grid-area: txt; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .tasa-txt span { font-size: 12px; color: var(--muted); }
+    .tasa-in { grid-area: in; display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .tasa-in input { flex: 1 1 auto; min-width: 0; height: 28px; margin: 0; accent-color: var(--oro); cursor: pointer; }
+    .tasa-in input:focus-visible { outline: 2px solid var(--oro-l); outline-offset: 2px; }
+    .tasa-lim { font-size: 11px; color: var(--tenue); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .tasa-val { grid-area: val; min-width: 74px; text-align: right; font-size: 22px; font-weight: 600; letter-spacing: -.3px; color: var(--oro-l); font-variant-numeric: tabular-nums; }
+    /* En el celular el selector va solo en su renglón, a todo el ancho: con 60 pasos, más corto no se puede afinar con el dedo. */
+    @media (max-width: 560px) {
+        .tasa-ctl { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "txt val" "in in"; }
+        .tasa-in input { height: 32px; }
+    }
+    .vp { margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,.12); }
+    .vp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; font-size: 12px; color: var(--muted); }
+    .vp-tit b { color: var(--oro-l); font-weight: 700; }
+    .vp-ley { font-size: 11px; color: var(--tenue); white-space: nowrap; }
+    .ley { display: inline-block; vertical-align: -1px; margin: 0 4px 0 9px; }
+    .ley-vf { width: 9px; height: 9px; border: 1.5px solid #f0ca60; border-radius: 50%; }
+    .ley-vp { width: 9px; height: 9px; border-radius: 50%; background: linear-gradient(90deg, #2ab88a 50%, #f07a5a 50%); }
+    .ley-hoy { width: 0; height: 11px; border-left: 1.5px dashed rgba(220,232,245,.7); }
+    .curva-vp { margin-top: 4px; }
+    .vp-nota { margin-top: 2px; font-size: 11px; line-height: 1.4; color: var(--tenue); }
     footer { padding: 2px 4px 0; font-size: 12px; line-height: 1.5; color: var(--tenue); }
     footer p + p { margin-top: 4px; }
     .error { color: var(--rojo-l); font-size: 12px; }
@@ -205,6 +236,7 @@
         <p class="curva-nota" id="curva-nota">Cargando flujos de fondos…</p>
         <div class="curvas" id="curvas"></div>
         <p class="pie">TIR efectiva anual con todos los pagos futuros de cada bono (cupones y amortizaciones), sobre el precio de cierre, con liquidación al día hábil siguiente. CER: tasa real, por encima del ajuste por inflación (el CER de 10 días hábiles antes de cada fecha). Dólar linked: tasa sobre el A3500. Hard dollar: tasa en dólares sobre el precio en MEP. Tasa directa = (1 + TIR)<sup>días/365</sup> − 1: lo que rinde el bono hasta el vencimiento si los cupones y amortizaciones se reinvierten a la misma TIR. TNA = directa × 365 ÷ días: la tasa lineal que, multiplicada por los días, da esa misma directa. Valor de la tonelada al vencimiento = valor de hoy (pizarra en pesos, o pizarra ÷ A3500, o pizarra ÷ MEP) × (1 + directa).</p>
+        <p class="pie">Valor presente = valor al vencimiento ÷ (1 + tasa elegida)<sup>días/365</sup>: descuento compuesto, la misma convención de la TIR. Por eso, con la tasa elegida igual a la TIR de un bono, su valor presente da justo el valor de hoy. Arriba de hoy (verde), el bono rinde más que la tasa elegida; abajo (terracota), rinde menos. La línea punteada blanca de cada curva marca la tasa elegida. En CER, el valor en pesos al vencimiento se estima con la inflación esperada del REM, y la tasa elegida se pasa a real para la curva: (1 + tasa) ÷ (1 + inflación esperada) − 1.</p>
     </section>
     <div class="fila">
         <section class="card bonos" aria-labelledby="bonos-titulo">
@@ -387,6 +419,30 @@ const Curva = {
         const directa = Math.pow(1 + y, dias / 365) - 1;
         return { s, T, dias, tir: y, directa, tna: directa * 365 / dias };
     },
+    // Valor presente: valor al vencimiento ÷ (1 + r)^(días / 365). Descuento compuesto, la misma
+    // convención de la TIR: con r igual a la TIR del bono, el valor presente da el valor de hoy.
+    vp(vf, r, dias) { return vf / Math.pow(1 + r, dias / 365); },
+    // Rango de los selectores de tasa (en %, efectiva anual) desde las filas de parametros_mercado
+    // (claves curva_desc_{pesos|usd}_{min|max|ini}). Lo que falta o no tiene sentido vuelve al valor por
+    // defecto; el inicial se lleva dentro del rango.
+    RANGOS_DEF: { pesos: { min: 10, max: 40, ini: 25 }, usd: { min: 2, max: 15, ini: 8 } },
+    rangos(filas) {
+        const v = {};
+        for (const f of filas || []) { const n = Number(f.valor); if (f.valor !== null && f.valor !== '' && Number.isFinite(n)) v[f.clave] = n; }
+        const out = {};
+        for (const g of ['pesos', 'usd']) {
+            const def = Curva.RANGOS_DEF[g];
+            let min = v[`curva_desc_${g}_min`], max = v[`curva_desc_${g}_max`], ini = v[`curva_desc_${g}_ini`];
+            if (!(min >= 0 && max > min && max <= 200)) { min = def.min; max = def.max; }
+            if (!Number.isFinite(ini)) ini = def.ini;
+            // Paso de 0,25 puntos en rangos de hasta 15 puntos y de 0,5 en los más anchos. El inicial se
+            // redondea a ese paso: si no, el número mostrado y la posición del selector no coincidirían.
+            const paso = max - min <= 15 ? 0.25 : 0.5;
+            ini = Math.min(Math.max(+(min + Math.round((ini - min) / paso) * paso).toFixed(6), min), max);
+            out[g] = { min, max, ini, paso };
+        }
+        return out;
+    },
 };
 window.CTXCurva = Curva;
 
@@ -417,6 +473,20 @@ Calc.curva = function (datos) {
     }
     bonos.sort((a, b) => a.dias - b.dias || a.especie.localeCompare(b.especie));
     return { fecha, bonos, omitidos };
+};
+
+// Valor de 1 t al vencimiento de cada bono y ese valor traído a hoy con la tasa r (efectiva anual).
+// hoy: valor de 1 t hoy en la unidad de la familia. En CER el valor al vencimiento es real (en pesos de
+// hoy): se pasa a pesos con la inflación esperada infl (anual) y recién ahí se descuenta a la tasa
+// nominal. Sin infl, CER no tiene valor presente en pesos y devuelve null.
+Calc.valorPresente = function ({ familia, bonos, hoy, r, infl }) {
+    if (!(hoy > 0) || !Number.isFinite(r) || r <= -1) return null;
+    const cer = familia === 'cer';
+    if (cer && !(Number.isFinite(infl) && infl > -1)) return null;
+    return bonos.map(b => {
+        const vf = hoy * (1 + b.directa) * (cer ? Math.pow(1 + infl, b.dias / 365) : 1);
+        return { especie: b.especie, dias: b.dias, tir: b.tir, vf, vp: Curva.vp(vf, r, b.dias) };
+    });
 };
 
 // ── Macro BCRA (compacto) ───────────────────────────────────────────
@@ -549,16 +619,31 @@ function pintarGrano() {
 }
 
 // ── Curva: dibujo ───────────────────────────────────────────────────
+// grupo: qué selector de tasa la descuenta. vp: formato del valor presente (en CER, ya en pesos).
 const CURVA_FAM = [
-    { id: 'fija', titulo: 'Tasa fija', sub: 'Rinde en pesos nominales.', hoy: g => g.vP,
-      fmtHoy: v => '$ ' + fmt(v, 0), corto: v => '$ ' + fmt(v, 0), largo: v => '$ ' + fmt(v, 0) },
-    { id: 'cer', titulo: 'CER', sub: 'Tasa real: al valor del vencimiento se le suma la inflación (CER) del período.', hoy: g => g.vP,
-      fmtHoy: v => '$ ' + fmt(v, 0), corto: v => '$ ' + fmt(v, 0) + ' + CER', largo: v => '$ ' + fmt(v, 0) + ' + CER' },
-    { id: 'linked', titulo: 'Dólar linked', sub: 'Rinde sobre el dólar oficial A3500 y paga en pesos.', hoy: g => g.vA,
-      fmtHoy: v => 'US$ ' + fmt(v, 1), corto: v => 'US$ ' + fmt(v, 0), largo: v => 'US$ ' + fmt(v, 1) },
-    { id: 'hard', titulo: 'Hard dollar', sub: 'Rinde en dólares MEP, con cupones y amortizaciones.', hoy: g => g.vM,
-      fmtHoy: v => 'US$ ' + fmt(v, 1), corto: v => 'US$ ' + fmt(v, 0), largo: v => 'US$ ' + fmt(v, 1) },
+    { id: 'fija', grupo: 'pesos', titulo: 'Tasa fija', sub: 'Rinde en pesos nominales.', hoy: g => g.vP,
+      fmtHoy: v => '$ ' + fmt(v, 0), corto: v => '$ ' + fmt(v, 0), largo: v => '$ ' + fmt(v, 0), vp: v => '$ ' + fmt(v, 0) },
+    { id: 'cer', grupo: 'pesos', titulo: 'CER', sub: 'Tasa real: al valor del vencimiento se le suma la inflación (CER) del período.', hoy: g => g.vP,
+      fmtHoy: v => '$ ' + fmt(v, 0), corto: v => '$ ' + fmt(v, 0) + ' + CER', largo: v => '$ ' + fmt(v, 0) + ' + CER', vp: v => '$ ' + fmt(v, 0) },
+    { id: 'linked', grupo: 'usd', titulo: 'Dólar linked', sub: 'Rinde sobre el dólar oficial A3500 y paga en pesos.', hoy: g => g.vA,
+      fmtHoy: v => 'US$ ' + fmt(v, 1), corto: v => 'US$ ' + fmt(v, 0), largo: v => 'US$ ' + fmt(v, 1), vp: v => 'US$ ' + fmt(v, 1) },
+    { id: 'hard', grupo: 'usd', titulo: 'Hard dollar', sub: 'Rinde en dólares MEP, con cupones y amortizaciones.', hoy: g => g.vM,
+      fmtHoy: v => 'US$ ' + fmt(v, 1), corto: v => 'US$ ' + fmt(v, 0), largo: v => 'US$ ' + fmt(v, 1), vp: v => 'US$ ' + fmt(v, 1) },
 ];
+// Selectores de tasa: rango (en %) y tasa elegida (r, en fracción). Arrancan con los valores por
+// defecto y se pisan con parametros_mercado al cargar. La tasa elegida vive solo en esta variable.
+const DESC = {};
+function aplicarRangos(filas) {
+    const R = Curva.rangos(filas);
+    for (const g of Object.keys(R)) DESC[g] = { ...R[g], r: R[g].ini / 100 };
+}
+aplicarRangos([]);
+const SELECTOR = {
+    pesos: { titulo: 'Tasa para descontar en pesos', sub: 'Tasa fija y CER · efectiva anual' },
+    usd: { titulo: 'Tasa para descontar en dólares', sub: 'Dólar linked y hard dollar · efectiva anual' },
+};
+const pctTasa = v => fmt(v, Math.abs(v * 10 - Math.round(v * 10)) > 1e-9 ? 2 : 1) + '%';   // v en %: 8,25% o 25,0%
+let REM = null;   // inflación esperada a 12 meses (REM): { v: fracción anual, fecha }
 const tasa = v => (v < 0 ? '−' : '') + fmt(Math.abs(v) * 100, 1) + '%';
 function pasoRedondo(x) { const e = Math.pow(10, Math.floor(Math.log10(x))); const f = x / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; }
 let _medir = null;
@@ -572,7 +657,9 @@ function anchoTexto(txt, px, peso) {
 
 // Gráfico de una familia: eje X días al vencimiento, eje Y TIR. Al lado de cada punto, el bono,
 // su TIR y lo que valdría la tonelada a su vencimiento. Las etiquetas que se pisan se corren hacia abajo.
-function svgCurva(bonos, ancho, valorTxt, titulo) {
+// linea ({ v, txt }, opcional): la tasa elegida en el selector, como línea punteada. Si cae fuera de la
+// escala queda en el borde con una flecha: la escala la manda la curva, no el selector.
+function svgCurva(bonos, ancho, valorTxt, titulo, linea) {
     const W = Math.max(260, Math.round(ancho)), H = 236, fs = W < 420 ? 10 : 11;
     const m = { l: 38, r: 8, t: 12, b: 24 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
     const maxD = Math.max(...bonos.map(b => b.dias));
@@ -604,7 +691,6 @@ function svgCurva(bonos, ancho, valorTxt, titulo) {
            + `<text x="${x}" y="${H - 6}" text-anchor="${ancla}" font-size="10" fill="#9fb3c8">${et}</text>`;
     }
     const pts = bonos.map(b => ({ b, x: X(b.dias), y: Y(b.tir), fuera: b.tir > hi ? '↑' : b.tir < lo ? '↓' : '' }));
-    s += `<polyline points="${pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ')}" fill="none" stroke="rgba(240,202,96,.5)" stroke-width="1.5" stroke-dasharray="4 3"></polyline>`;
     const labs = pts.map(p => {
         const t1 = p.b.especie, t2 = ` ${p.fuera}${tasa(p.b.tir)} `, t3 = '→ ' + valorTxt(p.b);
         const w = anchoTexto(t1, fs, 700) + anchoTexto(t2, fs) + anchoTexto(t3, fs, 600) + 2;
@@ -623,6 +709,19 @@ function svgCurva(bonos, ancho, valorTxt, titulo) {
         l.yb = Math.min(yb, m.t + ph - 3);
         puestas.push(l);
     }
+    // La tasa elegida va debajo de todo. Su etiqueta busca lugar arriba o abajo de la línea, a la derecha o a
+    // la izquierda, sin pisar la etiqueta ni el punto de un bono; las de los bonos no se mueven por ella.
+    if (linea && Number.isFinite(linea.v)) {
+        const y = Y(linea.v), txt = (linea.v > hi ? '↑ ' : linea.v < lo ? '↓ ' : '') + linea.txt, w = anchoTexto(txt, 10) + 2;
+        const cand = [[W - m.r - 2 - w, y - 5], [W - m.r - 2 - w, y + 12], [m.l + 4, y - 5], [m.l + 4, y + 12]]
+            .filter(([, yb]) => yb - 9 >= 0 && yb <= m.t + ph - 2);
+        const libre = ([x0, yb]) => !labs.some(l => l.x0 < x0 + w + 3 && x0 < l.x1 + 3 && Math.abs(l.yb - yb) < fs + 1)
+            && !pts.some(p => p.x > x0 - 5 && p.x < x0 + w + 5 && p.y > yb - 14 && p.y < yb + 6);
+        const [tx, ty] = cand.find(libre) || cand[0] || [W - m.r - 2 - w, y - 5];
+        s += `<line class="linea-tasa" x1="${m.l}" y1="${y.toFixed(1)}" x2="${W - m.r}" y2="${y.toFixed(1)}" stroke="rgba(220,232,245,.7)" stroke-width="1.2" stroke-dasharray="2 3"></line>`
+           + `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="10" fill="#dce8f5" paint-order="stroke" stroke="#152f48" stroke-width="3" stroke-linejoin="round">${esc(txt)}</text>`;
+    }
+    s += `<polyline points="${pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ')}" fill="none" stroke="rgba(240,202,96,.5)" stroke-width="1.5" stroke-dasharray="4 3"></polyline>`;
     for (const l of labs) {
         if (Math.abs(l.yb - fs * 0.35 - l.p.y) > 4) s += `<line x1="${l.p.x.toFixed(1)}" y1="${l.p.y.toFixed(1)}" x2="${(l.der ? l.x0 - 2 : l.x1 + 2).toFixed(1)}" y2="${(l.yb - fs * 0.35).toFixed(1)}" stroke="rgba(255,255,255,.25)"></line>`;
         s += `<text x="${(l.der ? l.x0 : l.x1).toFixed(1)}" y="${l.yb.toFixed(1)}" text-anchor="${l.der ? 'start' : 'end'}" font-size="${fs}" paint-order="stroke" stroke="#152f48" stroke-width="3" stroke-linejoin="round">`
@@ -633,13 +732,88 @@ function svgCurva(bonos, ancho, valorTxt, titulo) {
     return s + '</svg>';
 }
 
+// Valor presente bono por bono, una fila cada uno: el punto hueco es lo que valdría 1 t al vencimiento,
+// el lleno, ese valor traído a hoy con la tasa elegida, y la línea entre los dos, el descuento. La línea
+// punteada vertical es el valor de hoy. dom ([lo, hi]) cubre todo el rango del selector: al moverlo, los
+// puntos se corren sin que la escala salte.
+function svgVP(filas, hoy, ancho, fmtV, titulo, dom, tasaTxt, cer) {
+    const W = Math.max(260, Math.round(ancho)), fs = W < 420 ? 10 : 11, conPct = W >= 400;
+    const filaH = 24, top = 22, H = top + filas.length * filaH + 4;
+    const izq = Math.max(...filas.map(x => anchoTexto(x.especie, fs, 700) + anchoTexto(` · ${x.dias} d`, fs))) + 10;
+    const der = anchoTexto(fmtV(dom[1]), fs, 600) + (conPct ? anchoTexto(' −99,9%', fs) : 0) + 8;
+    const x0 = izq + 7, x1 = W - der - 7;
+    const X = v => x0 + (v - dom[0]) / (dom[1] - dom[0]) * (x1 - x0);
+    const n = v => v.toFixed(1);
+    let s = `<svg class="curva-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Valor presente de 1 t, ${titulo}, a una tasa de ${tasaTxt}`)}">`;
+    filas.forEach((x, i) => { const y = n(top + i * filaH + filaH / 2); s += `<line x1="${n(x0 - 7)}" y1="${y}" x2="${n(x1 + 7)}" y2="${y}" stroke="rgba(255,255,255,.06)"></line>`; });
+    const xh = X(hoy), th = 'hoy ' + fmtV(hoy), wh = anchoTexto(th, 10) / 2 + 2;
+    s += `<line x1="${n(xh)}" y1="${top - 6}" x2="${n(xh)}" y2="${H - 2}" stroke="rgba(220,232,245,.6)" stroke-width="1.2" stroke-dasharray="3 3"></line>`
+       + `<text x="${n(Math.min(Math.max(xh, wh), W - wh))}" y="11" text-anchor="middle" font-size="10" fill="#dce8f5">${esc(th)}</text>`;
+    filas.forEach((x, i) => {
+        const y = top + i * filaH + filaH / 2, xv = X(x.vp), xf = X(x.vf), d = x.vp / hoy - 1, k = Math.round(d * 1000);
+        const c = k > 0 ? '#2ab88a' : k < 0 ? '#f07a5a' : '#dce8f5';
+        const tip = `${x.especie} · ${x.dias} días · TIR ${tasa(x.tir)}${cer ? ' real' : ''}\n`
+            + `Al vencimiento: ${fmtV(x.vf)}${cer ? ' (estimado con el REM)' : ''}\n`
+            + `Descuento al ${tasaTxt}: ${fmtV(x.vf - x.vp)}\nValor presente: ${fmtV(x.vp)} (${pct(d)} contra hoy)`;
+        s += `<g class="vp-fila" data-especie="${esc(x.especie)}"><title>${esc(tip)}</title>`
+           + `<line x1="${n(Math.min(xv, xf))}" y1="${n(y)}" x2="${n(Math.max(xv, xf))}" y2="${n(y)}" stroke="rgba(240,202,96,.45)" stroke-width="2.5" stroke-linecap="round"></line>`
+           + `<circle cx="${n(xf)}" cy="${n(y)}" r="4" fill="#152f48" stroke="#f0ca60" stroke-width="1.5"></circle>`
+           + `<circle class="vp-punto" cx="${n(xv)}" cy="${n(y)}" r="5.5" fill="${c}" stroke="#0d2035" stroke-width="1.5"></circle>`
+           + `<text x="0" y="${n(y + fs * 0.35)}" font-size="${fs}"><tspan font-weight="700" fill="#ffffff">${esc(x.especie)}</tspan><tspan fill="#9fb3c8"> · ${x.dias} d</tspan></text>`
+           + `<text class="vp-valor" x="${W}" y="${n(y + fs * 0.35)}" text-anchor="end" font-size="${fs}"><tspan font-weight="600" fill="#ffffff">${esc(fmtV(x.vp))}</tspan>`
+           + (conPct ? `<tspan fill="${c}"> ${pct(d)}</tspan>` : '') + '</text></g>';
+    });
+    return s + '</svg>';
+}
+
+function ctlHtml(g) {
+    const D = DESC[g], S = SELECTOR[g], v = +(D.r * 100).toFixed(4);
+    return `<div class="tasa-ctl" data-grupo="${g}"><div class="tasa-txt"><h3>${S.titulo}</h3><span>${S.sub}</span></div>`
+        + `<output class="tasa-val">${pctTasa(v)}</output><div class="tasa-in"><span class="tasa-lim">${pctTasa(D.min)}</span>`
+        + `<input type="range" min="${D.min}" max="${D.max}" step="${D.paso}" value="${v}" aria-label="${esc(S.titulo + ', efectiva anual')}" aria-valuetext="${pctTasa(v)}">`
+        + `<span class="tasa-lim">${pctTasa(D.max)}</span></div></div>`;
+}
+
+// Dibuja los dos gráficos de una familia (la curva con la tasa elegida y el valor presente). Lo llama
+// pintarCurva y, al mover un selector, se llama solo para las familias de ese selector.
+function dibujarFam(f) {
+    const cont = document.getElementById('curvas');
+    const el = cont.querySelector(`.curva-graf[data-fam="${f.id}"]`);
+    if (!el || !G || !G.curva) return;
+    const g = G.granos[granoActual], bonos = G.curva.bonos.filter(b => b.familia === f.id);
+    const v = f.hoy(g), hoy = v ? v.fin : null;
+    const D = DESC[f.grupo], cer = f.id === 'cer', infl = REM ? REM.v : null;
+    const rTxt = pctTasa(D.r * 100);
+    const real = cer && Number.isFinite(infl) && infl > -1 ? (1 + D.r) / (1 + infl) - 1 : null;
+    const linea = cer ? (real === null ? null : { v: real, txt: `tasa elegida ≈ ${tasa(real)} real` }) : { v: D.r, txt: 'tasa elegida ' + rTxt };
+    el.innerHTML = bonos.length
+        ? svgCurva(bonos, el.clientWidth || 520, b => (hoy ? f.corto(hoy * (1 + b.directa)) : 's/d'), f.titulo, linea)
+        : '<div class="vacio">Sin bonos con condiciones cargadas.</div>';
+    const caja = cont.querySelector(`.vp[data-fam="${f.id}"]`);
+    if (!caja) return;
+    const graf = caja.querySelector('.curva-vp');
+    caja.querySelector('.vp-tasa').textContent = rTxt + (real !== null ? ` (≈ ${tasa(real)} real)` : '');
+    const filas = Calc.valorPresente({ familia: f.id, bonos, hoy, r: D.r, infl });
+    if (!filas) { graf.innerHTML = '<div class="vacio">Falta la inflación esperada (REM): sin ella el CER no se puede pasar a pesos al vencimiento.</div>'; return; }
+    // Escala fija para todo el rango del selector: el valor de hoy, los de vencimiento y los valores presentes en las dos puntas.
+    const puntas = [D.min, D.max].flatMap(t => Calc.valorPresente({ familia: f.id, bonos, hoy, r: t / 100, infl }).map(x => x.vp));
+    const todos = [hoy, ...filas.map(x => x.vf), ...puntas];
+    const lo = Math.min(...todos), hi = Math.max(...todos), pad = (hi - lo) * 0.04 || Math.abs(hi) * 0.02 || 1;
+    graf.innerHTML = svgVP(filas, hoy, graf.clientWidth || el.clientWidth || 520, f.vp, f.titulo, [lo - pad, hi + pad], rTxt, cer);
+}
+
 function pintarCurva() {
     const cont = document.getElementById('curvas');
     if (!G || !G.curva) return;
     const C = G.curva, g = G.granos[granoActual], nombre = g.nombre.toLowerCase();
     document.getElementById('curva-sub').textContent = C.fecha ? `Cierres al ${fechaLarga(C.fecha)} · liquidación ${fechaCorta(Curva.habilSiguiente(C.fecha))}` : '';
-    document.getElementById('curva-nota').textContent = `En dorado, lo que valdría 1 t de ${nombre} al vencimiento de cada bono si hoy se vendiera a pizarra y se pasara a ese bono: valor de hoy × (1 + tasa directa). Es el valor corriente del grano llevado a la tasa del bono, no un pronóstico de su precio.`;
+    document.getElementById('curva-nota').textContent = `En dorado, lo que valdría 1 t de ${nombre} al vencimiento de cada bono si hoy se vendiera a pizarra y se pasara a ese bono: valor de hoy × (1 + tasa directa). Es el valor corriente del grano llevado a la tasa del bono, no un pronóstico de su precio. Con los selectores, ese valor se trae a hoy a la tasa que elijas: debajo de cada curva se ve cuánto vale hoy, bono por bono.`;
+    const conHoy = f => { const v = f.hoy(g); return v && v.fin > 0; };
+    const conSelector = grupo => CURVA_FAM.some(f => f.grupo === grupo && conHoy(f) && C.bonos.some(b => b.familia === f.id));
+    let grupoPrev = null;
     cont.innerHTML = CURVA_FAM.map(f => {
+        const ctl = f.grupo !== grupoPrev && conSelector(f.grupo) ? ctlHtml(f.grupo) : '';
+        grupoPrev = f.grupo;
         const bonos = C.bonos.filter(b => b.familia === f.id);
         const sin = C.omitidos.filter(o => o.familia === f.id);
         const v = f.hoy(g), hoy = v ? v.fin : null;
@@ -647,24 +821,47 @@ function pintarCurva() {
         const filas = bonos.map(b => `<tr><td><b>${esc(b.especie)}</b>${b.fechaPrecio < C.fecha ? `<span>cierre ${fechaCorta(b.fechaPrecio)}</span>` : ''}</td>`
             + `<td class="opc">${fechaLarga(b.vencimiento)}</td><td>${b.dias}</td><td style="color:${b.tir < 0 ? 'var(--rojo-l)' : 'inherit'}">${tasa(b.tir)}</td>`
             + `<td class="opc">${tasa(b.tna)}</td><td class="opc">${tasa(b.directa)}</td><td class="valor">${hoy ? f.largo(hoy * (1 + b.directa)) : 's/d'}</td></tr>`).join('');
-        return `<div class="curva-fam"><div class="curva-head"><h3>${f.titulo}</h3><span class="curva-hoy">1 t de ${nombre} hoy: <b>${hoy ? f.fmtHoy(hoy) + est : 's/d'}</b></span></div>`
-            + `<div class="curva-sub">${f.sub}</div><div class="curva-graf" data-fam="${f.id}"></div>`
+        const remTxt = f.id === 'cer' && REM ? `<div class="vp-nota">En pesos, el valor al vencimiento se estima con la inflación esperada del REM: ${fmt(REM.v * 100, 1)}% anual${REM.fecha ? ` (relevamiento de ${MESES_NOMBRE[Number(REM.fecha.slice(5, 7)) - 1]} de ${REM.fecha.slice(0, 4)})` : ''}.</div>` : '';
+        const vp = bonos.length && hoy > 0
+            ? `<div class="vp" data-fam="${f.id}"><div class="vp-head"><span class="vp-tit">Traído a hoy al <b class="vp-tasa"></b></span>`
+              + `<span class="vp-ley"><i class="ley ley-vf"></i>al vencimiento<i class="ley ley-vp"></i>valor presente<i class="ley ley-hoy"></i>hoy</span></div>`
+              + `<div class="curva-vp"></div>${remTxt}</div>`
+            : '';
+        return ctl + `<div class="curva-fam"><div class="curva-head"><h3>${f.titulo}</h3><span class="curva-hoy">1 t de ${nombre} hoy: <b>${hoy ? f.fmtHoy(hoy) + est : 's/d'}</b></span></div>`
+            + `<div class="curva-sub">${f.sub}</div><div class="curva-graf" data-fam="${f.id}"></div>` + vp
             + (bonos.length ? `<div class="tabla-scroll"><table class="curva-tabla"><thead><tr><th>Bono</th><th class="opc">Vence</th><th>Días</th><th>TIR</th><th class="opc">TNA</th><th class="opc">Directa</th><th>1 t al vto.</th></tr></thead><tbody>${filas}</tbody></table></div>` : '')
             + (sin.length ? `<div class="vacio">Sin TIR: ${sin.map(o => `${esc(o.especie)} (${esc(o.motivo)})`).join(', ')}.</div>` : '')
             + '</div>';
     }).join('');
-    cont.querySelectorAll('.curva-graf').forEach(el => {
-        const f = CURVA_FAM.find(x => x.id === el.dataset.fam);
-        const bonos = C.bonos.filter(b => b.familia === f.id);
-        const v = f.hoy(g), hoy = v ? v.fin : null;
-        el.innerHTML = bonos.length
-            ? svgCurva(bonos, el.clientWidth || 520, b => (hoy ? f.corto(hoy * (1 + b.directa)) : 's/d'), f.titulo)
-            : '<div class="vacio">Sin bonos con condiciones cargadas.</div>';
-    });
+    CURVA_FAM.forEach(dibujarFam);
 }
 
-let _resize = null;
-window.addEventListener('resize', () => { clearTimeout(_resize); _resize = setTimeout(pintarCurva, 150); });
+// Mover un selector redibuja solo las familias de su grupo, una vez por cuadro.
+const _pendiente = {};
+document.getElementById('curvas').addEventListener('input', e => {
+    const inp = e.target, ctl = inp && inp.closest ? inp.closest('.tasa-ctl') : null;
+    if (!ctl || inp.type !== 'range') return;
+    const grupo = ctl.dataset.grupo, v = Number(inp.value);
+    if (!DESC[grupo] || !Number.isFinite(v)) return;
+    DESC[grupo].r = v / 100;
+    ctl.querySelector('.tasa-val').textContent = pctTasa(v);
+    inp.setAttribute('aria-valuetext', pctTasa(v));
+    if (_pendiente[grupo]) return;
+    _pendiente[grupo] = true;
+    requestAnimationFrame(() => { _pendiente[grupo] = false; CURVA_FAM.filter(f => f.grupo === grupo).forEach(dibujarFam); });
+});
+
+// Al cambiar el ancho se redibujan los gráficos, sin rearmar los selectores (si no, en el celular un
+// cambio de alto de la barra del navegador cortaría el arrastre).
+let _resize = null, _anchoVentana = window.innerWidth;
+window.addEventListener('resize', () => {
+    clearTimeout(_resize);
+    _resize = setTimeout(() => {
+        if (window.innerWidth === _anchoVentana) return;
+        _anchoVentana = window.innerWidth;
+        if (G && G.curva) CURVA_FAM.forEach(dibujarFam);
+    }, 150);
+});
 
 function errorCurva(msg) {
     document.getElementById('curva-nota').innerHTML = `<span class="error">${esc(msg)}</span>`;
@@ -689,18 +886,28 @@ async function todas(armar) {
 
 async function cargar() {
     const desde = new Date(Date.now() - 50 * 86400000).toISOString().slice(0, 10);
-    const [lat, piz, ser, cot, flu, ins] = await Promise.all([
+    const [lat, piz, ser, cot, flu, ins, par] = await Promise.all([
         sb.from('bcra_latest_valores').select('codigo,fecha,valor').order('display_order', { ascending: true }),
         sb.from('bcr_pizarra').select('fecha_mercado,producto,precio_ars,es_estimado,sin_cotizacion').in('producto', ['Soja', 'Trigo', 'Maiz']).gte('fecha_mercado', desde).order('fecha_mercado', { ascending: true }),
         sb.from('bcra_series').select('id,codigo').in('codigo', ['tc_mayorista', 'dolar_mep', 'cer']),
         todas(() => sb.from('v_bonos_cotizaciones').select('fecha,especie,familia,vencimiento,estado,moneda_cotizacion,cierre_original,cierre_pesos_100vn').eq('estado', 'activo').gte('fecha', desde).order('fecha', { ascending: true }).order('especie', { ascending: true })),
         sb.from('bonos_flujos').select('especie,fecha,interes,amortizacion').order('fecha', { ascending: true }),
         sb.from('bonos_instrumentos').select('especie,cer_base').eq('estado', 'activo'),
+        sb.from('parametros_mercado').select('clave,valor').in('clave', ['pesos', 'usd'].flatMap(g => ['min', 'max', 'ini'].map(k => `curva_desc_${g}_${k}`))),
     ]);
+    // Rango de los selectores: si la lectura falla o no hay filas, quedan los valores por defecto.
+    aplicarRangos(par.error ? [] : par.data);
 
     let ultimo = null;
     if (lat.error) document.getElementById('macro-estado').innerHTML = `<span class="error">No se pudieron cargar los indicadores: ${esc(lat.error.message)}</span>`;
-    else ultimo = pintarMacro(lat.data || []);
+    else {
+        ultimo = pintarMacro(lat.data || []);
+        const rem = (lat.data || []).find(r => r.codigo === 'rem_12m');
+        const vRem = rem ? Number(rem.valor) : NaN;
+        // Inflación esperada a 12 meses, para pasar el CER a pesos. Un 0 es «no hay dato» (como en las tasas)
+        // y más de 1000% se toma como dato roto: en los dos casos, CER se queda sin valor presente.
+        REM = rem && rem.valor !== null && vRem > 0 && vRem < 1000 ? { v: vRem / 100, fecha: rem.fecha } : null;
+    }
     fechaDatos = ultimo;
 
     if (piz.error || ser.error || cot.error) return errorGranos('No se pudieron cargar los datos de granos: ' + (piz.error || ser.error || cot.error).message);
