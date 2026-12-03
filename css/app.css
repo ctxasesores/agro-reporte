@@ -532,6 +532,10 @@ body { background:var(--negro-b); color:var(--texto); min-height:100vh; -webkit-
 .campaign-action-btn.danger:hover { background:rgba(217,81,44,.18); color:white; }
 .campaign-form-note { grid-column:1/-1; padding:10px 13px; border-radius:9px; border:1px solid rgba(212,160,23,.24); background:rgba(212,160,23,.08); color:var(--oro-l); font-size:12px; line-height:1.45; }
 /* ── TASAS IMPLÍCITAS ── */
+.tasas-tabs-fila { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+/* MACRO al lado de los granos: mismo tamaño que las pestañas, separado por una línea */
+.macro-btn.macro-btn-tasas { position:relative; margin-left:9px; padding:4px 10px; border-radius:6px; font-size:11px; letter-spacing:.6px; }
+.macro-btn.macro-btn-tasas::before { content:''; position:absolute; left:-9px; top:3px; bottom:3px; width:1px; background:var(--crema-dd); }
 .tasas-tab { padding:4px 10px; border-radius:6px; border:1px solid var(--crema-dd); background:transparent; font-size:11px; color:var(--gris); cursor:pointer; transition:all .15s; font-family:'DM Sans',sans-serif; }
 .tasas-tab.active { background:var(--negro-b); color:var(--oro-l); border-color:var(--oro); }
 .tasas-table { width:100%; border-collapse:collapse; font-size:11px; }
@@ -630,6 +634,7 @@ body { background:var(--negro-b); color:var(--texto); min-height:100vh; -webkit-
 }
 @media print {
   .sidebar,.sidebar-overlay,.topbar-mobile,.dashboard-actions,.btn-collapse,.btn-logout { display:none !important; }
+  .macro-btn { display:none !important; }   /* abre un modal: no tiene sentido en el PDF */
   .main-content { margin-left:0 !important; }
   .dashboard-stage { min-height:auto !important; }
   .dashboard-view { display:none !important; }
@@ -691,6 +696,7 @@ body { background:var(--negro-b); color:var(--texto); min-height:100vh; -webkit-
 .mob-tasas-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .mob-tasas-tab{background:rgba(255,255,255,.04);border:1px solid var(--mline);color:var(--mgris);font-size:14px;font-weight:600;padding:8px 15px;border-radius:10px;cursor:pointer}
 .mob-tasas-tab.active{border-color:var(--mgold);color:var(--mgold-l);background:rgba(212,160,23,.08)}
+.mob-tasas-macro{background:rgba(212,160,23,.08);border:1px solid rgba(212,160,23,.35);color:var(--mgold-l);font-size:13px;font-weight:700;letter-spacing:.6px;padding:8px 13px;border-radius:10px;cursor:pointer}
 .mob-tasas-tgl{margin-left:auto;background:rgba(255,255,255,.04);border:1px solid var(--mline);color:var(--mgris);font-size:13px;font-weight:600;padding:7px 13px;border-radius:10px;cursor:pointer}
 #mob-tasas .tasas-table{min-width:520px;white-space:nowrap}
 #mob-tasas{font-size:13px}
