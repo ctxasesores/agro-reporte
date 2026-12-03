@@ -222,6 +222,7 @@
       _mobTasasProd = (mob.prod && prods.includes(mob.prod)) ? mob.prod : (prods.find(p=>p.toLowerCase()==='soja') || prods[0]);
     }
     tabsEl.innerHTML = prods.map(p=>`<button class="mob-tasas-tab ${p===_mobTasasProd?'active':''}" onclick="window._mobSetTasasProd('${p}')">${p}</button>`).join('')
+      + (typeof abrirMacroModal === 'function' ? `<button class="mob-tasas-macro" type="button" onclick="abrirMacroModal()" title="Indicadores y precios del BCRA">MACRO</button>` : '')
       + `<button class="mob-tasas-tgl" onclick="window._mobToggleTasasTNA()">${_mobTasasTNA?'TNA':'Directa'}</button>`;
     el.innerHTML = buildTasasContentHTML(byProd[_mobTasasProd], _mobTasasTNA, _mobTasasProd);
   }

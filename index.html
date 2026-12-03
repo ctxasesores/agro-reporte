@@ -55,7 +55,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=932ebf41b1">
+<link rel="stylesheet" href="css/app.css?v=a3774ea8cf">
 <link rel="stylesheet" href="css/login-animacion.css?v=d45193dbaa">
 </head>
 <body>
@@ -348,7 +348,7 @@
                   <li>Leé el bloque superior y ubicá nombre del cliente, actividad y plan asignado.</li>
                   <li>Identificá el KPI principal: valor de cartera en Agricultura, margen o escenario en Ganadería/Tambo.</li>
                   <li>Entrá a Composición o Vista de actividad para entender de dónde surge el resultado.</li>
-                  <li>Revisá si hay botones MACRO, Documentación, Actualizar o Exportar PDF disponibles.</li>
+                  <li>Revisá si hay botones MACRO (en Tasas implícitas), Documentación, Actualizar o Exportar PDF disponibles.</li>
                   <li>Terminá leyendo el panel sin hacer cambios: el objetivo es reconocer la estructura antes de operar.</li>
                 </ul>
               </div>
@@ -517,7 +517,7 @@
             <li>Múltiples campañas y escenarios.</li>
             <li>Opciones, FIX y A Fijar en agricultura.</li>
             <li>Comparación de sensibilidad y flujo.</li>
-            <li>Lectura macro desde el botón MACRO.</li>
+            <li>Lectura macro desde el botón MACRO de Tasas implícitas.</li>
           </ul>
         </div>
       </div>
@@ -773,7 +773,6 @@
         <span style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:rgba(255,255,255,.3);font-weight:700">Tags</span>
         <div id="hero-tag-filters" style="display:flex;gap:6px;flex-wrap:wrap"></div>
         <button onclick="abrirGestionTags()" style="padding:3px 8px;border-radius:20px;border:1px solid rgba(255,255,255,.15);background:transparent;color:rgba(255,255,255,.35);font-size:10px;cursor:pointer;font-family:'DM Sans',sans-serif;transition:all .15s" onmouseover="this.style.color='rgba(255,255,255,.7)'" onmouseout="this.style.color='rgba(255,255,255,.35)'">⚙ gestionar</button>
-        <button class="macro-btn" type="button" onclick="abrirMacroModal()">MACRO</button>
       </div>
       <div class="campaign-toolbar">
         <div class="campaign-tabs" id="campaign-tabs"></div>
@@ -851,9 +850,12 @@
         <div id="sec-precios">
           <div class="section-title" style="margin-bottom:10px">Tasas implícitas</div>
           <div class="card" style="display:flex;flex-direction:column">
-            <!-- Header: tabs + toggle -->
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px 0;flex-shrink:0">
-              <div id="tasas-tabs" style="display:flex;gap:4px"></div>
+            <!-- Header: tabs de grano + MACRO (panel BCRA) + toggle -->
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px 0;flex-shrink:0">
+              <div class="tasas-tabs-fila">
+                <div id="tasas-tabs" style="display:flex;gap:4px"></div>
+                <button class="macro-btn macro-btn-tasas" type="button" onclick="abrirMacroModal()" title="Indicadores y precios del BCRA: tasas, dólar, CER y granos medidos en bonos">MACRO</button>
+              </div>
               <div style="display:flex;align-items:center;gap:6px">
                 <span style="font-size:10px;color:var(--gris)">Directa</span>
                 <label style="position:relative;display:inline-block;width:36px;height:20px;cursor:pointer">
@@ -1938,7 +1940,7 @@ function cerrarMacroModal(ev){
   // declarando el build viejo.
   // No se edita a mano: `node herramientas/versionar.js` sube juntos este
   // valor, version.json, CACHE_VERSION de sw.js y los ?v= de los archivos.
-  var CTX_BUILD = '20261202-1613';
+  var CTX_BUILD = '20261203-0816';
   var _ultimoChequeoBuild = 0;
 
   function ctxChequearBuild() {
@@ -2258,7 +2260,7 @@ window.addEventListener('hashchange', abrirRegistroDesdeHash);
 
 <script src="js/opciones-a3.js?v=f77f771ccc"></script>
 
-<script src="js/movil-agricultura.js?v=53dfd5da51"></script>
+<script src="js/movil-agricultura.js?v=a83c97f6a9"></script>
 
 <script src="js/ventana-flotante.js?v=bb91aeb0a4"></script>
 
