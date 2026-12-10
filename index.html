@@ -1926,56 +1926,111 @@ function cerrarMacroModal(ev){
 
   /* ---------- 1. Registrar el service worker ---------- */
 
-  // Cartel de "hay una versión nueva" con botón para aplicarla.
-
-
-  // ── Detección de versión nueva, independiente del service worker ──
-  // La app consulta version.json (un archivo diminuto, nunca cacheado) y lo
-  // compara con el build con el que fue servida. Si difieren, avisa.
-  // Esto funciona aunque el service worker no se haya actualizado.
-  // OJO: este valor y el `build` de version.json son el MISMO build y se
-  // suben juntos, en el mismo commit. El cartel de «hay una versión nueva»
-  // sale cuando difieren, así que si solo se sube version.json el aviso
-  // queda permanente: recargar devuelve este mismo index.html, que sigue
-  // declarando el build viejo.
-  // No se edita a mano: `node herramientas/versionar.js` sube juntos este
-  // valor, version.json, CACHE_VERSION de sw.js y los ?v= de los archivos.
-  var CTX_BUILD = '20261203-0816';
+  // ── Aviso de versión nueva ──
+  // UNA sola fuente de verdad: version.json. La app lo consulta (un archivo
+  // diminuto, nunca cacheado) y lo compara con el build con el que fue servida.
+  // El cartel sale solo si el publicado es MÁS NUEVO que el de esta página (los
+  // builds son AAAAMMDD-HHMM, así que se comparan como texto).
+  //
+  // POR QUÉ (10/12/2026): antes el service worker también mostraba el cartel
+  // cuando instalaba un worker nuevo o encontraba uno «esperando». En Safari un
+  // worker nuevo puede quedar esperando para siempre: el cartel salía en cada
+  // carga y volvía después de cada «Actualizar», aunque la página ya fuera la
+  // última. Ahora el service worker se actualiza en silencio y el cartel solo
+  // aparece cuando de verdad hay una versión nueva.
+  //
+  // OJO: este valor y el `build` de version.json son el MISMO build y se suben
+  // juntos, en el mismo commit. No se edita a mano: `node herramientas/versionar.js`
+  // sube juntos este valor, version.json, CACHE_VERSION de sw.js y los ?v= de los archivos.
+  var CTX_BUILD = '20261210-1411';
   var _ultimoChequeoBuild = 0;
+  var CTX_CLAVE_INTENTO = 'ctx_upd_intento';   // en sessionStorage: { build, n }
 
-  function ctxChequearBuild() {
-    if (Date.now() - _ultimoChequeoBuild < 60000) return;   // máximo 1 vez por minuto
+  function ctxLeerIntento() {
+    try { return JSON.parse(sessionStorage.getItem(CTX_CLAVE_INTENTO) || 'null'); } catch (e) { return null; }
+  }
+  function ctxGuardarIntento(v) {
+    try { if (v) sessionStorage.setItem(CTX_CLAVE_INTENTO, JSON.stringify(v)); else sessionStorage.removeItem(CTX_CLAVE_INTENTO); } catch (e) {}
+  }
+
+  // «Actualizar» deja la dirección con ?act=<build> para que nada pueda devolver
+  // la página vieja; se saca apenas carga, sin recargar.
+  (function () {
+    try {
+      var u = new URL(location.href);
+      if (u.searchParams.has('act')) {
+        u.searchParams.delete('act');
+        history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      }
+    } catch (e) {}
+  })();
+
+  function ctxChequearBuild(forzar) {
+    if (!forzar && Date.now() - _ultimoChequeoBuild < 60000) return;   // máximo 1 vez por minuto
     _ultimoChequeoBuild = Date.now();
     fetch('/agro-reporte/version.json?ts=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
-        if (j && j.build && j.build !== CTX_BUILD) ctxCartelVersionNueva();
+        if (!j || !j.build) return;
+        if (j.build > CTX_BUILD) ctxCartelVersionNueva(j.build);
+        else ctxGuardarIntento(null);          // al día: un intento anterior salió bien
       })
       .catch(function () { /* sin conexión: no molestamos */ });
   }
 
-  function ctxCartelVersionNueva() {
+  function ctxCartelVersionNueva(buildNuevo) {
     if (document.getElementById('ctx-update-banner')) return;
+    var intento = ctxLeerIntento();
+    var fallidos = intento && intento.build === buildNuevo ? intento.n : 0;
+    if (fallidos >= 3) return;                 // ya se avisó que no se pudo: en esta pestaña no se insiste
     var b = document.createElement('div');
     b.id = 'ctx-update-banner';
-    b.innerHTML = '<span class="ctx-upd-txt">Hay una versión nueva de la app.</span>' +
-                  '<button class="ctx-upd-btn" id="ctx-upd-btn">Actualizar</button>' +
-                  '<button class="ctx-upd-x" id="ctx-upd-x" title="Ahora no">×</button>';
+    if (fallidos >= 2) {
+      // Dos «Actualizar» seguidos no trajeron la versión nueva: algo del navegador
+      // la está reteniendo. En vez de ofrecer el mismo botón en bucle, se dice qué hacer.
+      b.innerHTML = '<span class="ctx-upd-txt">No se pudo cargar la versión nueva. Cerrá esta pestaña y volvé a abrir la app.</span>' +
+                    '<button class="ctx-upd-x" id="ctx-upd-x" title="Cerrar">×</button>';
+      ctxGuardarIntento({ build: buildNuevo, n: 3 });
+    } else {
+      b.innerHTML = '<span class="ctx-upd-txt">Hay una versión nueva de la app.</span>' +
+                    '<button class="ctx-upd-btn" id="ctx-upd-btn">Actualizar</button>' +
+                    '<button class="ctx-upd-x" id="ctx-upd-x" title="Ahora no">×</button>';
+    }
     document.body.appendChild(b);
     requestAnimationFrame(function () { b.classList.add('show'); });
-    document.getElementById('ctx-upd-btn').addEventListener('click', function () {
-      this.textContent = 'Actualizando...'; this.disabled = true;
-      // Limpiar la caché del service worker antes de recargar: así no puede
-      // quedar ningún resto de la versión vieja.
-      var listo = function () { location.reload(); };
-      if (window.caches && caches.keys) {
-        caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })
-          .then(listo).catch(listo);
-      } else listo();
-    });
+    var btn = document.getElementById('ctx-upd-btn');
+    if (btn) btn.addEventListener('click', function () { ctxActualizarAhora(buildNuevo, btn, fallidos); });
     document.getElementById('ctx-upd-x').addEventListener('click', function () {
       b.classList.remove('show'); setTimeout(function () { b.remove(); }, 300);
     });
+  }
+
+  // Trae la versión nueva sin que nada intermedio pueda devolver la vieja:
+  // 1) borra la caché del service worker;
+  // 2) da de baja el service worker (si quedó uno trabado, como pasa en Safari,
+  //    deja de intervenir; la app lo vuelve a registrar al cargar);
+  // 3) abre la misma dirección con ?act=<build>, que no está en ninguna caché.
+  function ctxActualizarAhora(buildNuevo, btn, fallidos) {
+    btn.textContent = 'Actualizando...'; btn.disabled = true;
+    ctxGuardarIntento({ build: buildNuevo, n: fallidos + 1 });
+    // La página que se abre ya es la nueva: que el service worker, al volver a
+    // tomar control, no la recargue otra vez (ver el candado ctx_sw_reload abajo).
+    try { sessionStorage.setItem('ctx_sw_reload', '1'); } catch (e) {}
+    var yendo = false;
+    var ir = function () {
+      if (yendo) return; yendo = true;
+      try { var u = new URL(location.href); u.searchParams.set('act', buildNuevo); location.replace(u.toString()); }
+      catch (e) { location.reload(); }
+    };
+    var tareas = [];
+    if (window.caches && caches.keys) {
+      tareas.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+    }
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+      tareas.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+    }
+    Promise.all(tareas.map(function (t) { return t.catch(function () {}); })).then(ir, ir);
+    setTimeout(ir, 3000);                      // si algo no responde, se va igual
   }
 
   // Chequear al abrir y cada vez que volvés a la app.
@@ -2008,33 +2063,19 @@ function cerrarMacroModal(ev){
     });
   };
 
-  function mostrarCartelActualizar(worker) {
-    if (document.getElementById('ctx-update-banner')) return;  // no duplicar
-    var b = document.createElement('div');
-    b.id = 'ctx-update-banner';
-    b.innerHTML =
-      '<span class="ctx-upd-txt">Hay una versión nueva de la app.</span>' +
-      '<button class="ctx-upd-btn" id="ctx-upd-btn">Actualizar</button>' +
-      '<button class="ctx-upd-x" id="ctx-upd-x" title="Ahora no">×</button>';
-    document.body.appendChild(b);
-    requestAnimationFrame(function () { b.classList.add('show'); });
-    document.getElementById('ctx-upd-btn').addEventListener('click', function () {
-      // Actualización pedida por el usuario: se levanta el tope de una recarga
-      // por pestaña para que esta sí se aplique.
-      try { sessionStorage.removeItem('ctx_sw_reload'); } catch (e) {}
-      worker.postMessage('SKIP_WAITING');
-      var btn = document.getElementById('ctx-upd-btn');
-      if (btn) { btn.textContent = 'Actualizando...'; btn.disabled = true; }
-      // La recarga no se delega en controllerchange: si el service worker nuevo
-      // ya había tomado control (se instala con skipWaiting), ese evento ya pasó
-      // y el botón quedaba en "Actualizando..." para siempre. Recargamos acá; si
-      // controllerchange llega antes, recarga él y esto no corre.
-      setTimeout(function () { location.reload(); }, 500);
-    });
-    document.getElementById('ctx-upd-x').addEventListener('click', function () {
-      b.classList.remove('show');
-      setTimeout(function () { b.remove(); }, 300);
-    });
+  // Un worker nuevo instalado o esperando se activa en silencio: el cartel lo
+  // decide version.json (ver arriba). Si el worker no se activa (Safari puede
+  // dejarlo esperando para siempre), a los 10 segundos se da de baja el registro,
+  // una vez por pestaña: esta página sigue igual y la próxima carga registra el
+  // service worker de cero.
+  function ctxActivarWorker(reg, worker) {
+    try { worker.postMessage('SKIP_WAITING'); } catch (e) {}
+    ctxChequearBuild(true);
+    setTimeout(function () {
+      if (!reg.waiting) return;
+      try { if (sessionStorage.getItem('ctx_sw_destrabado') === '1') return; sessionStorage.setItem('ctx_sw_destrabado', '1'); } catch (e) {}
+      reg.unregister().catch(function () {});
+    }, 10000);
   }
 
   if ('serviceWorker' in navigator) {
@@ -2059,15 +2100,15 @@ function cerrarMacroModal(ev){
             try { reg.update(); } catch (e) {}
           });
           console.log('SW registrado:', reg.scope);
-          // Si ya hay una versión nueva esperando al cargar, ofrecerla.
-          if (reg.waiting && navigator.serviceWorker.controller) mostrarCartelActualizar(reg.waiting);
+          // Si ya hay un worker esperando al cargar, se lo activa en silencio.
+          if (reg.waiting && navigator.serviceWorker.controller) ctxActivarWorker(reg, reg.waiting);
           reg.addEventListener('updatefound', function () {
             var nuevo = reg.installing;
             if (!nuevo) return;
             nuevo.addEventListener('statechange', function () {
-              // Versión nueva instalada y ya había una app activa → avisar al usuario.
+              // Worker nuevo instalado con una app ya activa: se activa en silencio.
               if (nuevo.state === 'installed' && navigator.serviceWorker.controller) {
-                mostrarCartelActualizar(nuevo);
+                ctxActivarWorker(reg, nuevo);
               }
             });
           });
