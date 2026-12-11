@@ -247,7 +247,7 @@
             <h2 id="ranking-titulo">El mes, medido en cada unidad</h2>
             <p class="muted" id="resumen" style="margin-top:4px;font-size:13px"></p>
             <ol id="ranking"></ol>
-            <p class="pie">Cuánto cambió en el mes lo que vale 1 t medida en cada moneda o bono. En dorado, las monedas. Los bonos con menos de un mes de datos no entran.</p>
+            <p class="pie">Cuánto cambió en el mes lo que vale 1 t medida en cada moneda o bono. En dorado, las monedas. Una unidad sin dato el día de inicio no entra, porque se mediría en otro período.</p>
         </section>
     </div>
 
@@ -285,7 +285,10 @@ function colorDe(x) {
 // ── Cálculo puro (sin DOM): window.CTXGranos, para las pruebas ──────
 const Calc = {
     // Fin = última pizarra; inicio = la última rueda en o antes del mismo día del mes anterior.
-    ventana(fechas) {
+    // completa(f), opcional: si ese día le falta algún dato, el inicio pasa a la última rueda completa
+    // de la semana anterior, para que todas las unidades se midan en el mismo período. Si no hay
+    // ninguna, queda la rueda de la pizarra sola (y las unidades sin dato ese día no entran al ranking).
+    ventana(fechas, completa) {
         const fs = [...new Set(fechas)].sort();
         if (!fs.length) return null;
         const fin = fs[fs.length - 1];
@@ -293,8 +296,14 @@ const Calc = {
         const ultimoDia = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
         const tope = new Date(Date.UTC(y, m - 2, Math.min(d, ultimoDia))).toISOString().slice(0, 10);
         const previas = fs.filter(f => f <= tope);
-        const ini = previas.length ? previas[previas.length - 1] : fs[0];
-        return { ini, fin, fechas: fs.filter(f => f >= ini) };
+        const base = previas.length ? previas[previas.length - 1] : fs[0];
+        let ini = base;
+        if (completa && previas.length && !completa(base)) {
+            const piso = new Date(Date.parse(tope + 'T00:00:00Z') - 7 * 86400000).toISOString().slice(0, 10);
+            const alt = previas.filter(f => f >= piso && completa(f));
+            if (alt.length) ini = alt[alt.length - 1];
+        }
+        return { ini, fin, fechas: fs.filter(f => f >= ini), salteado: ini !== base ? base : null };
     },
     variacion(vals) {
         let a = 0, b = vals.length - 1;
@@ -318,11 +327,15 @@ const Calc = {
     //          a3500: {fecha: valor}, mep: {fecha: valor}, cot: [{fecha, especie, familia, vencimiento, estado, cierre_pesos_100vn}] }
     granos(datos) {
         const piz = (datos.pizarra || []).filter(r => Number(r.precio_ars) > 0);
-        const ven = Calc.ventana(piz.filter(r => r.producto === 'Soja').map(r => r.fecha_mercado));
-        if (!ven) return null;
         const diasBonos = new Set((datos.cot || []).map(r => r.fecha));
         const mepOk = f => datos.mep[f] != null && (!diasBonos.size || diasBonos.has(f));
-        const out = { ini: ven.ini, fin: ven.fin, fechas: ven.fechas, granos: {} };
+        // Qué le falta a un día, además de la pizarra: A3500, cierres de bonos o MEP.
+        const faltan = f => [datos.a3500[f] == null && 'A3500', diasBonos.size && !diasBonos.has(f) && 'cierres de bonos',
+            datos.mep[f] == null && 'MEP'].filter(Boolean);
+        const ven = Calc.ventana(piz.filter(r => r.producto === 'Soja').map(r => r.fecha_mercado), f => !faltan(f).length);
+        if (!ven) return null;
+        const out = { ini: ven.ini, fin: ven.fin, fechas: ven.fechas, granos: {},
+            salteado: ven.salteado ? { fecha: ven.salteado, faltan: faltan(ven.salteado) } : null };
         for (const [id, prod, nombre] of [['soja', 'Soja', 'Soja'], ['trigo', 'Trigo', 'Trigo'], ['maiz', 'Maiz', 'Maíz']]) {
             const fila = {};
             for (const r of piz) if (r.producto === prod) fila[r.fecha_mercado] = r;
@@ -608,7 +621,14 @@ function pintarGrano() {
     const rk = Calc.ranking(g);
     const maxAbs = Math.max(...rk.map(r => Math.abs(r.v)), 1e-9);
     const sube = rk.filter(r => Math.round(r.v * 1000) > 0).length;
-    document.getElementById('resumen').textContent = rk.length ? `En el mes, 1 t de ${g.nombre.toLowerCase()} valió más medida en ${sube} de las ${rk.length} unidades.` : 'Sin datos suficientes para comparar el mes.';
+    // Unidades con datos en el mes pero sin dato el día de inicio: no entran, porque se medirían en otro período.
+    const fuera = [g.vP, g.vA, g.vM, ...g.bonos.map(b => b.var)].filter(v => v && v.parcial).length;
+    const nombre = g.nombre.toLowerCase();
+    const resumen = !rk.length ? 'Sin datos suficientes para comparar el mes.'
+        : rk.length === 1 ? `En el mes, 1 t de ${nombre} solo se puede comparar ${rk[0].moneda ? 'en ' + rk[0].label.toLowerCase() : 'medida en ' + rk[0].label}.`
+        : `En el mes, 1 t de ${nombre} valió más medida en ${sube} de las ${rk.length} unidades.`;
+    const quedan = fuera === 1 ? (rk.length ? 'Otra unidad queda' : 'Una unidad queda') : `${rk.length ? 'Otras' : 'Hay'} ${fuera} unidades ${rk.length ? 'quedan' : 'que quedan'}`;
+    document.getElementById('resumen').textContent = resumen + (fuera ? ` ${quedan} afuera por no tener dato el ${fechaCorta(G.ini)}.` : '');
     document.getElementById('ranking').innerHTML = rk.map(r => {
         const w = Math.max(Math.abs(r.v) / maxAbs * 96, 0.8), x = r.v >= 0 ? 100 : 100 - w, c = colorDe(r.v);
         return `<li><span style="font-weight:${r.moneda ? 700 : 500};color:${r.moneda ? 'var(--oro-l)' : 'var(--texto)'}">${esc(r.label)}</span>`
@@ -926,7 +946,8 @@ async function cargar() {
     }
     G = Calc.granos({ pizarra: piz.data || [], a3500, mep, cot: cot.data || [] });
     if (!G) return errorGranos('Todavía no hay pizarra cargada para el último mes.');
-    document.getElementById('ventana').textContent = `Variación del mes: cierre del ${fechaLarga(G.fin)} contra el del ${fechaLarga(G.ini)}`;
+    const salto = G.salteado ? ` (el ${fechaLarga(G.salteado.fecha)} no hay ${G.salteado.faltan.join(' ni ')})` : '';
+    document.getElementById('ventana').textContent = `Variación del mes: cierre del ${fechaLarga(G.fin)} contra el del ${fechaLarga(G.ini)}${salto}`;
     document.getElementById('meta-contra').textContent = fechaLarga(G.ini);
     fechaDatos = [ultimo, G.fin].filter(Boolean).sort().pop();
     document.getElementById('meta-ultimo').textContent = fechaLarga(fechaDatos);
