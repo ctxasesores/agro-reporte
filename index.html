@@ -102,7 +102,7 @@
   </div>
 </div>
 
-<script src="js/login-animacion.js?v=cedaf19536"></script>
+<script src="js/login-animacion.js?v=ed05975f74"></script>
 
 <div class="auth-modal-overlay" id="forgotPasswordOverlay" onclick="closeForgotPasswordModal(event)">
   <div class="auth-modal" onclick="event.stopPropagation()">
@@ -1554,7 +1554,7 @@
     <div class="dashboard-view integrated-embed" id="view-escenarios">
       <div class="page-body">
         <div class="embedded-dashboard">
-          <iframe class="embedded-frame" id="frame-escenarios" data-src="escenarios_covarianza.html" title="Escenarios con varianzas y covarianzas"></iframe>
+          <iframe class="embedded-frame" id="frame-escenarios" data-src="escenarios_covarianza.html?v=65ae0a09f4" title="Escenarios con varianzas y covarianzas"></iframe>
         </div>
       </div>
     </div>
@@ -1954,7 +1954,7 @@ function cerrarMacroModal(ev){
   // OJO: este valor y el `build` de version.json son el MISMO build y se suben
   // juntos, en el mismo commit. No se edita a mano: `node herramientas/versionar.js`
   // sube juntos este valor, version.json, CACHE_VERSION de sw.js y los ?v= de los archivos.
-  var CTX_BUILD = '20261211-1110';
+  var CTX_BUILD = '20261211-1137';
   var _ultimoChequeoBuild = 0;
   var CTX_CLAVE_INTENTO = 'ctx_upd_intento';   // en sessionStorage: { build, n }
 

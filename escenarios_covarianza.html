@@ -55,9 +55,9 @@ svg text{font-family:inherit;fill:var(--text-secondary)}
 #lado3d .leg{margin:10px 0 0}
 #iso svg{touch-action:none;user-select:none;-webkit-user-select:none}
 .iso-cell{cursor:ns-resize}
-#tip{position:fixed;pointer-events:none;background:#081a2b;border:1px solid rgba(255,255,255,.16);color:var(--text-primary);font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.4);z-index:50;display:none;max-width:280px}
+#tip{position:fixed;pointer-events:none;background:#2a4a68;border:1px solid rgba(220,232,245,.28);color:var(--text-primary);font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.4);z-index:50;display:none;max-width:280px}
 #tip b{font-weight:700}
-#tip .m{color:var(--text-secondary)}
+#tip .m{color:#b9cfe1}
 .leg{display:flex;flex-wrap:wrap;gap:14px;font-size:11.5px;color:var(--text-secondary);margin-top:6px}
 .leg i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
 .leg i.dot{width:9px;height:9px;border-radius:50%}
@@ -92,12 +92,14 @@ tr.stat td{color:#f0ca60;font-weight:600}
 <body>
 <div class="viz-root">
 
-  <div class="top">
-    <div>
+  <!-- report-hero / report-headline / report-actions / esc-bar: marcas que usa la
+       animación de punteros de la app (js/login-animacion.js) para dibujar este tablero -->
+  <div class="top report-hero">
+    <div class="report-headline">
       <h1>Escenarios con varianzas y covarianzas <span class="badge">Datos simulados</span></h1>
       <p class="sub">Ocho variables que mueven el margen agrícola, con 26 campañas de historia <b>simulada</b>. De esa historia salen las varianzas (cuánto se mueve cada una) y las covarianzas (cuánto se mueven juntas). Un escenario fija algunas variables y la matriz de covarianzas dice qué es lo esperable para las demás, y con cuánta incertidumbre.</p>
     </div>
-    <div style="display:flex;gap:8px;align-items:center">
+    <div class="report-actions" style="display:flex;gap:8px;align-items:center">
       <span id="semilla" style="font-size:11.5px;color:var(--text-muted)"></span>
       <button class="btn" id="btnSim">↻ Nueva simulación</button>
     </div>
@@ -110,7 +112,7 @@ tr.stat td{color:#f0ca60;font-weight:600}
     <div class="grid-sm" id="small"></div>
   </div>
 
-  <div class="vistas" role="tablist">
+  <div class="vistas esc-bar" role="tablist">
     <button class="btn on" data-vista="pasos" role="tab">Paso a paso (2 y 3 por separado)</button>
     <button class="btn" data-vista="3d" role="tab">Matriz 3D · pasos 2 y 3 juntos</button>
   </div>

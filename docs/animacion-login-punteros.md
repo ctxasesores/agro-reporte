@@ -255,13 +255,13 @@ Pasos:
 
 ## 11. Tableros
 
-- Vistas animadas: `agricultura`, `kpis`, `ganaderia`, `tambo` y `mercado`.
+- Vistas animadas: `agricultura`, `kpis`, `ganaderia`, `tambo`, `mercado` y `escenarios`.
 - Solo la **primera vez que se abre cada una en la sesión** y solo en pantallas de **más de 900 px**.
 - `switchDashboard` se envuelve. Antes de mostrar una vista nueva se pone `ctx-vista-oculta`, para que no se vea un instante antes de dibujarse.
 
 **Antes de elegir las piezas:**
 
-1. Si la vista es un iframe (Ganadería, Tambo), se espera a que cargue la URL correcta y tenga `.report-hero`, como máximo 8 s. Si no, se muestra sin animación.
+1. Si la vista es un iframe (Ganadería, Tambo, Escenarios), se espera a que cargue la URL correcta y tenga `.report-hero`, como máximo 8 s. Si no, se muestra sin animación.
 2. Se espera a que la vista quede quieta: 250 ms sin mutaciones del DOM, como máximo 2,5 s.
 
 **Piezas:** las que están visibles en pantalla al abrir (no se dibuja lo de más abajo).
