@@ -30,7 +30,7 @@ h2{font-size:16px;font-weight:700;margin-bottom:4px}
 .card{background:var(--surface-1);border:1px solid var(--borde);border-radius:12px;padding:16px 16px 14px;margin-bottom:16px}
 .card .hint{color:var(--text-muted);font-size:12px;line-height:1.45;margin-bottom:10px}
 .paso{display:inline-block;font-size:11px;font-weight:700;color:#f0ca60;letter-spacing:.8px;margin-right:6px}
-.grid-sm{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.grid-sm{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media (max-width:980px){.grid-sm{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.grid-sm{grid-template-columns:1fr}}
 .panel{background:var(--surface-2);border-radius:8px;padding:8px 8px 2px;border:1px solid transparent}
@@ -80,7 +80,10 @@ svg text{font-family:inherit;fill:var(--text-secondary)}
 .aviso{color:#f0ca60;font-size:12px;margin-top:6px}
 details{margin-top:4px}
 summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--text-secondary)}
-.tbl-wrap{overflow-x:auto;margin-top:10px}
+.tbl-wrap{overflow:auto;max-height:440px;margin-top:10px}
+.freq{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.freq small{font-size:11.5px;color:var(--text-muted);margin-right:2px}
+.cargando{color:var(--text-secondary);font-size:13px;padding:20px 4px}
 table{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;width:100%}
 th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
@@ -96,20 +99,21 @@ tr.stat td{color:#f0ca60;font-weight:600}
        animación de punteros de la app (js/login-animacion.js) para dibujar este tablero -->
   <div class="top report-hero">
     <div class="report-headline">
-      <h1>Escenarios con varianzas y covarianzas <span class="badge">Datos simulados</span></h1>
-      <p class="sub">Ocho variables que mueven el margen agrícola, con 26 campañas de historia <b>simulada</b>. De esa historia salen las varianzas (cuánto se mueve cada una) y las covarianzas (cuánto se mueven juntas). Un escenario fija algunas variables y la matriz de covarianzas dice qué es lo esperable para las demás, y con cuánta incertidumbre.</p>
+      <h1>Escenarios con varianzas y covarianzas <span class="badge">Datos reales · USD</span></h1>
+      <p class="sub">Seis precios que mueven el margen agrícola: soja, maíz y trigo disponibles (pizarra) y tres insumos (urea, glifosato y semilla de maíz), en dólares, desde 2004. De esa historia salen las varianzas (cuánto se mueve cada uno) y las covarianzas (cuánto se mueven juntos). Un escenario fija algunos precios y la matriz de covarianzas dice qué es lo esperable para los demás, y con cuánta incertidumbre.</p>
     </div>
-    <div class="report-actions" style="display:flex;gap:8px;align-items:center">
-      <span id="semilla" style="font-size:11.5px;color:var(--text-muted)"></span>
-      <button class="btn" id="btnSim">↻ Nueva simulación</button>
+    <div class="report-actions freq" role="group" aria-label="Frecuencia de las variaciones">
+      <small>Variaciones:</small>
+      <button class="btn on" data-freq="campania">Por campaña (jul–jun)</button>
+      <button class="btn" data-freq="mensual">Mensual</button>
     </div>
   </div>
 
   <!-- PASO 1 -->
   <div class="card">
-    <h2><span class="paso">PASO 1</span>Series históricas simuladas</h2>
-    <p class="hint">Niveles por campaña, 2000–2025. Precios y dólar siguen una caminata con reversión a tendencia; los rindes oscilan alrededor de su tendencia. Pasá el cursor sobre cualquier panel: el año se marca en los ocho. El dato que entra al análisis es la variación de cada año (σ = desvío de esas variaciones).</p>
-    <div class="grid-sm" id="small"></div>
+    <h2><span class="paso">PASO 1</span>Series históricas de precios (USD)</h2>
+    <p class="hint" id="hintSmall"></p>
+    <div class="grid-sm" id="small"><div class="cargando">Cargando series…</div></div>
   </div>
 
   <div class="vistas esc-bar" role="tablist">
@@ -149,10 +153,10 @@ tr.stat td{color:#f0ca60;font-weight:600}
     </div>
     <div class="card">
       <h2><span class="paso">PASO 2b</span>Qué hay detrás de una celda</h2>
-      <p class="hint">Cada punto es una campaña. La pendiente de la recta es <b>β = cov / var</b>: cuánto se mueve la variable vertical, en promedio, por cada 1% que se mueve la horizontal. Hacé clic en otra celda de la matriz para cambiar el par.</p>
+      <p class="hint"><span id="hintPunto">Cada punto es una campaña.</span> La pendiente de la recta es <b>β = cov / var</b>: cuánto se mueve la variable vertical, en promedio, por cada 1% que se mueve la horizontal. Hacé clic en otra celda de la matriz para cambiar el par.</p>
       <div id="scatter"></div>
       <div class="leg">
-        <span><i class="dot" style="background:var(--series-1)"></i>Campaña</span>
+        <span><i class="dot" style="background:var(--series-1)"></i><span id="legPunto">Campaña</span></span>
         <span><i style="background:var(--acento)"></i>Recta β = cov/var</span>
         <span><i class="dash"></i>Elipse 1σ y 2σ</span>
       </div>
@@ -184,12 +188,12 @@ tr.stat td{color:#f0ca60;font-weight:600}
   <!-- TABLA -->
   <div class="card">
     <details>
-      <summary>Ver los datos en tabla (variaciones anuales simuladas)</summary>
+      <summary id="sumTabla">Ver los datos en tabla</summary>
       <div class="tbl-wrap" id="tabla"></div>
     </details>
   </div>
 
-  <p class="pie">Todos los números de esta página son simulados con una matriz de correlación verosímil para el agro argentino; no son datos reales. Variaciones de precios y dólar: logarítmicas interanuales. Rindes: desvío porcentual respecto de la tendencia lineal de la serie. El escenario usa la esperanza condicional de una normal multivariada: μ<sub>O|K</sub> = Σ<sub>OK</sub>·Σ<sub>KK</sub><sup>−1</sup>·s<sub>K</sub>.</p>
+  <p class="pie" id="pie"><span id="pieFuente">Fuente: Coninagro, Monitor Agropecuario (tablero insumo-producto), precios mensuales en USD al tipo de cambio oficial.</span> Granos: precio disponible (pizarra). Urea granulada (USD/t), glifosato 54% (USD/L) y semilla de maíz de tecnología media (USD por bolsa de 40 kg). El precio de la semilla se actualiza pocas veces por año: en frecuencia mensual casi no se mueve. Variaciones logarítmicas: entre promedios de campaña (julio a junio, solo campañas completas) o entre meses consecutivos. El escenario usa la esperanza condicional de una normal multivariada: μ<sub>O|K</sub> = Σ<sub>OK</sub>·Σ<sub>KK</sub><sup>−1</sup>·s<sub>K</sub>.</p>
 </div>
 <div id="tip"></div>
 
@@ -197,35 +201,22 @@ tr.stat td{color:#f0ca60;font-weight:600}
 (function(){
 'use strict';
 /* ================= DEFINICIÓN DE VARIABLES ================= */
+// Series reales: datos/escenarios/series_usd.json (herramientas/series_escenarios.py)
 var VARS=[
-  {id:'psoja', nom:'Precio soja',  corto:'P. soja',  uni:'USD/t', tipo:'precio', base:200,  mu:0.03,  sd:0.18, dec:0},
-  {id:'pmaiz', nom:'Precio maíz',  corto:'P. maíz',  uni:'USD/t', tipo:'precio', base:95,   mu:0.03,  sd:0.20, dec:0},
-  {id:'ptrigo',nom:'Precio trigo', corto:'P. trigo', uni:'USD/t', tipo:'precio', base:120,  mu:0.03,  sd:0.19, dec:0},
-  {id:'rsoja', nom:'Rinde soja',   corto:'R. soja',  uni:'qq/ha', tipo:'rinde',  base:24,   mu:0.012, sd:0.14, dec:1},
-  {id:'rmaiz', nom:'Rinde maíz',   corto:'R. maíz',  uni:'qq/ha', tipo:'rinde',  base:62,   mu:0.015, sd:0.16, dec:1},
-  {id:'tcr',   nom:'Dólar real',   corto:'TCR',      uni:'índice',tipo:'precio', base:100,  mu:0.0,   sd:0.22, dec:0},
-  {id:'urea',  nom:'Urea',         corto:'Urea',     uni:'USD/t', tipo:'precio', base:170,  mu:0.03,  sd:0.30, dec:0},
-  {id:'gasoil',nom:'Gasoil',       corto:'Gasoil',   uni:'USD/l', tipo:'precio', base:0.45, mu:0.025, sd:0.20, dec:2}
+  {id:'psoja', nom:'Precio soja',  corto:'P. soja',  uni:'USD/t',     dec:0},
+  {id:'pmaiz', nom:'Precio maíz',  corto:'P. maíz',  uni:'USD/t',     dec:0},
+  {id:'ptrigo',nom:'Precio trigo', corto:'P. trigo', uni:'USD/t',     dec:0},
+  {id:'urea',  nom:'Urea',         corto:'Urea',     uni:'USD/t',     dec:0},
+  {id:'glifo', nom:'Glifosato',    corto:'Glifosato',uni:'USD/L',     dec:2},
+  {id:'smaiz', nom:'Semilla maíz', corto:'Semilla',  uni:'USD/40 kg', dec:0}
 ];
-// correlación "verdadera" con la que se simula (definida positiva, verificada)
-var R=[
-  [ 1.00, 0.75, 0.60,-0.20,-0.15,-0.25, 0.45, 0.40],
-  [ 0.75, 1.00, 0.70,-0.15,-0.25,-0.20, 0.55, 0.40],
-  [ 0.60, 0.70, 1.00,-0.10,-0.10,-0.20, 0.45, 0.35],
-  [-0.20,-0.15,-0.10, 1.00, 0.70, 0.00, 0.00, 0.00],
-  [-0.15,-0.25,-0.10, 0.70, 1.00, 0.00, 0.05, 0.00],
-  [-0.25,-0.20,-0.20, 0.00, 0.00, 1.00,-0.10, 0.10],
-  [ 0.45, 0.55, 0.45, 0.00, 0.05,-0.10, 1.00, 0.60],
-  [ 0.40, 0.40, 0.35, 0.00, 0.00, 0.10, 0.60, 1.00]
-];
-var N=VARS.length, Y0=2000, Y1=2025, NA=Y1-Y0+1;
+var N=VARS.length;
+var MESES_ES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function mesLbl(m){return MESES_ES[+m.slice(5,7)-1]+' '+m.slice(0,4);}
+function sigMes(m){var y=+m.slice(0,4),k=+m.slice(5,7)+1;if(k>12){y++;k=1;}return y+'-'+(k<10?'0':'')+k;}
+function campLbl(c){return c+'/'+String(c+1).slice(2);}
 
 /* ================= UTILIDADES ================= */
-function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
-function gauss(rnd){var u=0,v=0;while(u===0)u=rnd();while(v===0)v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
-function cholesky(A){var n=A.length,L=A.map(function(){return new Array(n).fill(0);});
-  for(var i=0;i<n;i++)for(var j=0;j<=i;j++){var s=A[i][j];for(var k=0;k<j;k++)s-=L[i][k]*L[j][k];
-    if(i===j)L[i][i]=Math.sqrt(Math.max(s,1e-12));else L[i][j]=s/L[j][j];}return L;}
 function inversa(A){var n=A.length,M=A.map(function(r,i){return r.concat(A.map(function(_,j){return i===j?1:0;}));});
   for(var c=0;c<n;c++){var p=c;for(var r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;
     if(Math.abs(M[p][c])<1e-12)return null;var t=M[c];M[c]=M[p];M[p]=t;var d=M[c][c];
@@ -249,84 +240,102 @@ function hideTip(){tip.style.display='none';}
 function svgPt(svg,ev){var p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}
 
 /* ================= ESTADO ================= */
-var semilla=2026, niveles, shocks, COV, CORR, SD;
+var DATOS=null, MESES=[], niveles, shocks, obsLbl, COV, CORR, SD, freq='campania', campProm;
 var modoHeat='cov', par=[0,1];
 var fijo=new Array(N).fill(false), valFijo=new Array(N).fill(0);
 var esperado=new Array(N).fill(0), sdCond=new Array(N).fill(0);
+function rango(){return freq==='mensual'?25:60;}
 
-/* ================= SIMULACIÓN ================= */
-function simular(){
-  var rnd=mulberry32(semilla), L=cholesky(R);
-  niveles=VARS.map(function(){return new Array(NA);});
-  var lt=VARS.map(function(v){return Math.log(v.base);});
-  VARS.forEach(function(v,i){niveles[i][0]=v.base;});
-  for(var t=1;t<NA;t++){
-    var z=[];for(var k=0;k<N;k++)z.push(gauss(rnd));
-    var e=L.map(function(row){return row.reduce(function(s,l,k){return s+l*z[k];},0);});
-    VARS.forEach(function(v,i){
-      var tend=Math.log(v.base)+v.mu*t;
-      if(v.tipo==='rinde'){ niveles[i][t]=Math.exp(tend)*(1+v.sd*e[i]); }
-      else{ var prev=lt[i], tendPrev=Math.log(v.base)+v.mu*(t-1);
-        lt[i]=prev+v.mu+v.sd*e[i]-0.30*(prev-tendPrev); niveles[i][t]=Math.exp(lt[i]); }
+/* ================= DATOS REALES ================= */
+function prepararNiveles(){
+  // eje común de meses: del primero al último que tenga alguna serie
+  var lo=null,hi=null;
+  VARS.forEach(function(v){var ks=Object.keys(v.serie).sort();if(!lo||ks[0]<lo)lo=ks[0];if(!hi||ks[ks.length-1]>hi)hi=ks[ks.length-1];});
+  MESES=[];for(var m=lo;m<=hi;m=sigMes(m))MESES.push(m);
+  niveles=VARS.map(function(v){return MESES.map(function(m){return v.serie[m]!=null?v.serie[m]:null;});});
+  // promedio por campaña (julio a junio), solo campañas completas
+  campProm=VARS.map(function(_,i){var o={};MESES.forEach(function(m,t){var y=+m.slice(0,4),c=+m.slice(5,7)>=7?y:y-1;
+    (o[c]=o[c]||[]).push(niveles[i][t]);});
+    var r={};Object.keys(o).forEach(function(c){var a=o[c];if(a.length===12&&a.every(function(x){return x!=null&&x>0;}))r[c]=media(a);});return r;});
+}
+function calcularShocks(){
+  obsLbl=[];shocks=VARS.map(function(){return [];});
+  if(freq==='mensual'){
+    for(var t=1;t<MESES.length;t++){
+      var ok=VARS.every(function(_,i){return niveles[i][t]>0&&niveles[i][t-1]>0;});if(!ok)continue;
+      obsLbl.push(mesLbl(MESES[t]));VARS.forEach(function(_,i){shocks[i].push(Math.log(niveles[i][t]/niveles[i][t-1]));});
+    }
+  }else{
+    var cs=Object.keys(campProm[0]).map(Number).sort(function(a,b){return a-b;});
+    cs.forEach(function(c){
+      var ok=VARS.every(function(_,i){return campProm[i][c]&&campProm[i][c-1];});if(!ok)return;
+      obsLbl.push(campLbl(c));VARS.forEach(function(_,i){shocks[i].push(Math.log(campProm[i][c]/campProm[i][c-1]));});
     });
   }
-  // rinde del año base: también alrededor de tendencia
-  // variable de análisis: 2001-2025
-  shocks=VARS.map(function(v,i){
-    var s=niveles[i];
-    if(v.tipo==='rinde'){
-      var xs=[],ys=[];for(var t=0;t<NA;t++){xs.push(t);ys.push(s[t]);}
-      var mx=media(xs),my=media(ys),b=0,d=0;xs.forEach(function(x,k){b+=(x-mx)*(ys[k]-my);d+=(x-mx)*(x-mx);});b/=d;var a=my-b*mx;
-      var out=[];for(t=1;t<NA;t++)out.push(s[t]/(a+b*t)-1);return out;
-    }
-    var o=[];for(var t2=1;t2<NA;t2++)o.push(Math.log(s[t2]/s[t2-1]));return o;
-  });
-  var n=shocks[0].length, m=shocks.map(media);
-  COV=VARS.map(function(_,i){return VARS.map(function(_,j){var c=0;for(var t=0;t<n;t++)c+=(shocks[i][t]-m[i])*(shocks[j][t]-m[j]);return c/(n-1);});});
+  var n=shocks[0].length, mm=shocks.map(media);
+  COV=VARS.map(function(_,i){return VARS.map(function(_,j){var c=0;for(var t=0;t<n;t++)c+=(shocks[i][t]-mm[i])*(shocks[j][t]-mm[j]);return c/(n-1);});});
   SD=COV.map(function(r,i){return Math.sqrt(r[i]);});
   CORR=COV.map(function(r,i){return r.map(function(c,j){return c/(SD[i]*SD[j]);});});
-  document.getElementById('semilla').textContent='semilla '+semilla;
+}
+function textosFreq(){
+  var n=obsLbl.length,camp=freq==='campania';
+  document.getElementById('hintSmall').innerHTML='Precios mensuales en dólares, '+mesLbl(MESES[0])+' a '+mesLbl(MESES[MESES.length-1])+'. Pasá el cursor sobre cualquier panel: el mes se marca en los seis. '
+    +(camp?'El dato que entra al análisis es la <b>variación del promedio de cada campaña</b> (julio a junio) contra la anterior: '+n+' variaciones, de '+obsLbl[0]+' a '+obsLbl[n-1]+'. La línea punteada es el promedio de campaña.'
+          :'El dato que entra al análisis es la <b>variación de cada mes</b> contra el anterior: '+n+' variaciones, de '+obsLbl[0]+' a '+obsLbl[n-1]+'.')
+    +' σ = desvío de esas variaciones.';
+  document.getElementById('hintPunto').textContent=camp?'Cada punto es una campaña (variación de su promedio contra la anterior).':'Cada punto es un mes (variación contra el mes anterior).';
+  document.getElementById('legPunto').textContent=camp?'Campaña':'Mes';
+  document.getElementById('sumTabla').textContent='Ver los datos en tabla (variaciones '+(camp?'por campaña':'mensuales')+', '+n+' observaciones)';
 }
 
 /* ================= PASO 1: SMALL MULTIPLES ================= */
 var smPanels=[];
 function renderSmall(){
   var cont=document.getElementById('small');cont.innerHTML='';smPanels=[];
-  var W=300,H=130,ml=38,mr=8,mt=8,mb=20,pw=W-ml-mr,ph=H-mt-mb;
+  var W=300,H=130,ml=38,mr=8,mt=8,mb=20,pw=W-ml-mr,ph=H-mt-mb,NM=MESES.length;
+  var X=function(t){return ml+pw*t/(NM-1);};
   VARS.forEach(function(v,i){
     var d=document.createElement('div');d.className='panel'+(fijo[i]?' fijo':'');
     var hd=document.createElement('div');hd.className='panel-hd';
     hd.innerHTML='<b>'+v.nom+'</b><span></span>';d.appendChild(hd);
-    var svg=el('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':v.nom+' '+Y0+'–'+Y1});d.appendChild(svg);
+    var svg=el('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':v.nom+' en '+v.uni+', '+mesLbl(MESES[0])+' a '+mesLbl(MESES[NM-1])},d);
     var ft=document.createElement('div');ft.className='panel-ft';
-    ft.textContent=v.uni+' · σ '+(v.tipo==='rinde'?'vs tendencia ':'anual ')+fmt(SD[i]*100,1)+'%';d.appendChild(ft);
+    ft.textContent=v.uni+' · σ '+(freq==='mensual'?'mensual ':'por campaña ')+fmt(SD[i]*100,1)+'%';d.appendChild(ft);
     cont.appendChild(d);
-    var s=niveles[i],lo=Math.min.apply(null,s),hi=Math.max.apply(null,s),pad=(hi-lo)*0.08;
-    var tk=niceTicks(lo-pad,hi+pad,3),y0=Math.min(tk.ticks[0],lo-pad),y1=Math.max(tk.ticks[tk.ticks.length-1],hi+pad);
-    var X=function(t){return ml+pw*t/(NA-1);},Y=function(val){return mt+ph*(1-(val-y0)/(y1-y0));};
+    var s=niveles[i],vals=s.filter(function(x){return x!=null;}),lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals),pad=(hi-lo)*0.08;
+    var tk=niceTicks(Math.max(0,lo-pad),hi+pad,3),y0=Math.min(tk.ticks[0],Math.max(0,lo-pad)),y1=Math.max(tk.ticks[tk.ticks.length-1],hi+pad);
+    var Y=function(val){return mt+ph*(1-(val-y0)/(y1-y0));};
     tk.ticks.forEach(function(tv){el('line',{x1:ml,x2:W-mr,y1:Y(tv),y2:Y(tv),stroke:'var(--grid)','stroke-width':1},svg);
       txt(svg,ml-5,Y(tv)+3.5,fmt(tv,tk.step<1?(tk.step<0.1?2:1):0),{'text-anchor':'end','font-size':9.5});});
-    [2000,2005,2010,2015,2020,2025].forEach(function(yr){txt(svg,X(yr-Y0),H-5,String(yr),{'text-anchor':'middle','font-size':9.5});});
+    MESES.forEach(function(m,t){var y=+m.slice(0,4);if(m.slice(5)==='01'&&y%5===0)txt(svg,X(t),H-5,String(y),{'text-anchor':'middle','font-size':9.5});});
     el('line',{x1:ml,x2:W-mr,y1:mt+ph,y2:mt+ph,stroke:'var(--axis)','stroke-width':1},svg);
-    var dstr=s.map(function(val,t){return (t?'L':'M')+X(t).toFixed(1)+' '+Y(val).toFixed(1);}).join(' ');
-    el('path',{d:dstr,fill:'none',stroke:'var(--series-1)','stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'},svg);
+    // promedio de campaña (lo que entra en la frecuencia por campaña)
+    if(freq==='campania')Object.keys(campProm[i]).forEach(function(c){var t0=MESES.indexOf(c+'-07');if(t0<0)return;
+      el('line',{x1:X(t0),x2:X(Math.min(NM-1,t0+11)),y1:Y(campProm[i][c]),y2:Y(campProm[i][c]),stroke:'var(--acento)','stroke-width':1.6,'stroke-dasharray':'3 2',opacity:.85},svg);});
+    var dstr='',pen=false;s.forEach(function(val,t){if(val==null){pen=false;return;}dstr+=(pen?'L':'M')+X(t).toFixed(1)+' '+Y(val).toFixed(1);pen=true;});
+    el('path',{d:dstr,fill:'none',stroke:'var(--series-1)','stroke-width':1.6,'stroke-linejoin':'round','stroke-linecap':'round'},svg);
     var cross=el('line',{y1:mt,y2:mt+ph,stroke:'rgba(255,255,255,.35)','stroke-width':1,visibility:'hidden'},svg);
-    var dot=el('circle',{r:4.5,fill:'var(--series-1)',stroke:'var(--surface-2)','stroke-width':2,visibility:'hidden'},svg);
+    var dot=el('circle',{r:4,fill:'var(--series-1)',stroke:'var(--surface-2)','stroke-width':2,visibility:'hidden'},svg);
     var hit=el('rect',{x:ml,y:0,width:pw,height:H,fill:'transparent'},svg);
-    hit.addEventListener('pointermove',function(ev){var p=svgPt(svg,ev);var t=Math.round((p.x-ml)/pw*(NA-1));marcarAnio(Math.max(0,Math.min(NA-1,t)));});
-    hit.addEventListener('pointerleave',function(){marcarAnio(null);});
+    hit.addEventListener('pointermove',function(ev){var p=svgPt(svg,ev);var t=Math.round((p.x-ml)/pw*(NM-1));marcarMes(Math.max(0,Math.min(NM-1,t)));});
+    hit.addEventListener('pointerleave',function(){marcarMes(null);});
     smPanels.push({hd:hd.querySelector('span'),cross:cross,dot:dot,X:X,Y:Y,s:s,v:v,i:i});
   });
-  marcarAnio(null);
+  marcarMes(null);
 }
-function marcarAnio(t){
+function marcarMes(t){
   smPanels.forEach(function(p){
     if(t==null){p.cross.setAttribute('visibility','hidden');p.dot.setAttribute('visibility','hidden');
-      p.hd.textContent=Y1+': '+fmt(p.s[NA-1],p.v.dec)+' '+p.v.uni;return;}
+      var u=p.s.length-1;while(u>0&&p.s[u]==null)u--;
+      p.hd.textContent=mesLbl(MESES[u])+': '+fmt(p.s[u],p.v.dec);return;}
     p.cross.setAttribute('x1',p.X(t));p.cross.setAttribute('x2',p.X(t));p.cross.setAttribute('visibility','visible');
+    if(p.s[t]==null){p.dot.setAttribute('visibility','hidden');p.hd.textContent=mesLbl(MESES[t])+': sin dato';return;}
     p.dot.setAttribute('cx',p.X(t));p.dot.setAttribute('cy',p.Y(p.s[t]));p.dot.setAttribute('visibility','visible');
-    var ch=t>0?(p.v.tipo==='rinde'?' ('+pct(shocks[p.i][t-1],0)+' vs tend.)':' ('+pct(shocks[p.i][t-1],0)+')'):'';
-    p.hd.textContent=(Y0+t)+': '+fmt(p.s[t],p.v.dec)+ch;
+    var ch='';
+    if(freq==='mensual'){if(t>0&&p.s[t-1]>0)ch=' ('+pct(Math.log(p.s[t]/p.s[t-1]),0)+')';}
+    else{var y=+MESES[t].slice(0,4),c=+MESES[t].slice(5,7)>=7?y:y-1,cp=campProm[p.i];
+      if(cp[c]&&cp[c-1])ch=' · '+campLbl(c)+' '+pct(Math.log(cp[c]/cp[c-1]),0);}
+    p.hd.textContent=mesLbl(MESES[t])+': '+fmt(p.s[t],p.v.dec)+ch;
   });
 }
 
@@ -337,7 +346,7 @@ function colorDiv(t){ // t en [-1,1]
   t=Math.max(-1,Math.min(1,t));return t>=0?mezcla('#2a4157','#3b8fe8',Math.pow(t,0.85)):mezcla('#2a4157','#e8595a',Math.pow(-t,0.85));}
 function renderHeat(){
   var cont=document.getElementById('heat');cont.innerHTML='';
-  var cw=52,ch=40,gap=2,ml=74,mt=26,W=ml+N*cw,H=mt+N*ch;
+  var cw=64,ch=46,gap=2,ml=78,mt=26,W=ml+N*cw,H=mt+N*ch;
   var svg=el('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'Matriz de '+(modoHeat==='cov'?'covarianzas':'correlaciones')},cont);
   var M=modoHeat==='cov'?COV:CORR, maxAbs=0;
   if(modoHeat==='cov')M.forEach(function(r){r.forEach(function(c){maxAbs=Math.max(maxAbs,Math.abs(c));});});else maxAbs=1;
@@ -366,7 +375,7 @@ function renderHeat(){
   var leg=document.getElementById('legHeat');
   leg.innerHTML='<span><i class="sq" style="background:#e8595a"></i>Se mueven en contra</span><span><i class="sq" style="background:#2a4157;border:1px solid rgba(255,255,255,.25)"></i>Sin relación</span><span><i class="sq" style="background:#3b8fe8"></i>Se mueven juntas</span><span><i class="sq" style="border:1px dashed rgba(255,255,255,.6)"></i>Diagonal = varianza</span>';
   document.getElementById('hintMat').innerHTML=modoHeat==='cov'
-    ?'La <b>diagonal</b> es la varianza de cada variable (σ²); fuera de la diagonal, la <b>covarianza</b> de cada par, en %² (×10⁻⁴). La covarianza depende de la escala: la urea, que es la más volátil, "pinta" fuerte su fila aunque no esté tan correlacionada. Por eso se mira junto con la correlación.'
+    ?'La <b>diagonal</b> es la varianza de cada precio (σ²); fuera de la diagonal, la <b>covarianza</b> de cada par, en %² (×10⁻⁴). La covarianza depende de la escala: '+(function(){var k=0;SD.forEach(function(x,i){if(x>SD[k])k=i;});return VARS[k].nom.toLowerCase()+', el más volátil ('+fmt(SD[k]*100,0)+'% de σ), "pinta" fuerte su fila';})()+' aunque no esté tan correlacionado. Por eso se mira junto con la correlación.'
     :'La <b>correlación</b> es la covarianza dividida por los dos desvíos: ρ = cov/(σ·σ). Va de −1 a 1 y no depende de la escala. Es la misma información que la covarianza, sin la volatilidad. El escenario usa la covarianza completa (volatilidad + co-movimiento).';
 }
 
@@ -399,10 +408,11 @@ function renderScatter(){
   var beta=sxy/sxx;
   el('line',{x1:X(-lim),x2:X(lim),y1:Y(my+beta*(-lim-mx)),y2:Y(my+beta*(lim-mx)),stroke:'var(--acento)','stroke-width':2,'stroke-linecap':'round'},gc);
   xs.forEach(function(x,t){
-    var c=el('circle',{cx:X(x),cy:Y(ys[t]),r:4.5,fill:'var(--series-1)',stroke:'var(--surface-1)','stroke-width':2},svg);
-    var hit=el('circle',{cx:X(x),cy:Y(ys[t]),r:10,fill:'transparent'},svg);
-    hit.addEventListener('pointermove',function(ev){c.setAttribute('r',6);showTip('<b>Campaña '+(Y0+t+1)+'</b><br>'+VARS[a].nom+': '+pct(x)+'<br>'+VARS[b].nom+': '+pct(ys[t]),ev);});
-    hit.addEventListener('pointerleave',function(){c.setAttribute('r',4.5);hideTip();});
+    var r0=xs.length>60?3:4.5;
+    var c=el('circle',{cx:X(x),cy:Y(ys[t]),r:r0,fill:'var(--series-1)','fill-opacity':xs.length>60?.75:1,stroke:'var(--surface-1)','stroke-width':xs.length>60?1:2},svg);
+    var hit=el('circle',{cx:X(x),cy:Y(ys[t]),r:xs.length>60?6:10,fill:'transparent'},svg);
+    hit.addEventListener('pointermove',function(ev){c.setAttribute('r',r0+1.5);showTip('<b>'+(freq==='mensual'?'':'Campaña ')+obsLbl[t]+'</b><br>'+VARS[a].nom+': '+pct(x)+'<br>'+VARS[b].nom+': '+pct(ys[t]),ev);});
+    hit.addEventListener('pointerleave',function(){c.setAttribute('r',r0);hideTip();});
   });
   // rótulo de β
   var arriba=beta<0;  // rótulo en la esquina que la recta deja libre
@@ -412,23 +422,24 @@ function renderScatter(){
 }
 
 /* ================= PASO 3: ESCENARIO ================= */
+// cada supuesto: [por campaña, mensual] (un mes se mueve bastante menos que una campaña)
 var PRESETS=[
-  {nom:'Baja de la soja',set:{psoja:-0.20}},
-  {nom:'Sequía',set:{rsoja:-0.30,rmaiz:-0.35}},
-  {nom:'Dólar real +25%',set:{tcr:0.25}},
-  {nom:'Shock de energía',set:{gasoil:0.35}},
-  {nom:'Soja baja + sequía',set:{psoja:-0.15,rsoja:-0.25}},
+  {nom:'Baja de la soja',set:{psoja:[-0.20,-0.08]}},
+  {nom:'Granos en baja',set:{psoja:[-0.15,-0.06],pmaiz:[-0.15,-0.06],ptrigo:[-0.15,-0.06]}},
+  {nom:'Suba de la urea',set:{urea:[0.30,0.10]}},
+  {nom:'Suba del glifosato',set:{glifo:[0.25,0.10]}},
+  {nom:'Soja baja + urea alta',set:{psoja:[-0.15,-0.06],urea:[0.20,0.08]}},
   {nom:'Limpiar',set:{}}
 ];
 var ctlRows=[];
 function renderCtls(){
   var p=document.getElementById('presets');p.innerHTML='';
   PRESETS.forEach(function(pr){var b=document.createElement('button');b.className='btn';b.textContent=pr.nom;
-    b.onclick=function(){VARS.forEach(function(v,i){fijo[i]=v.id in pr.set;valFijo[i]=fijo[i]?pr.set[v.id]:0;});actualizarEscenario();};p.appendChild(b);});
+    b.onclick=function(){VARS.forEach(function(v,i){fijo[i]=v.id in pr.set;valFijo[i]=fijo[i]?pr.set[v.id][freq==='mensual'?1:0]:0;});actualizarEscenario();};p.appendChild(b);});
   var c=document.getElementById('ctls');c.innerHTML='';ctlRows=[];
   VARS.forEach(function(v,i){
     var r=document.createElement('label');r.className='ctl-row';
-    r.innerHTML='<input type="checkbox" aria-label="Fijar '+v.nom+'"><span>'+v.nom+'</span><input type="range" min="-50" max="50" step="1" aria-label="Variación de '+v.nom+'"><output></output>';
+    r.innerHTML='<input type="checkbox" aria-label="Fijar '+v.nom+'"><span>'+v.nom+'</span><input type="range" min="-60" max="60" step="1" aria-label="Variación de '+v.nom+'"><output></output>';
     var cb=r.children[0],rg=r.children[2],out=r.children[3];
     cb.onchange=function(){fijo[i]=cb.checked;if(fijo[i])valFijo[i]=Math.round(esperado[i]*100)/100;actualizarEscenario();};
     rg.oninput=function(){valFijo[i]=+rg.value/100;actualizarEscenario();};
@@ -455,7 +466,7 @@ function actualizarEscenario(){
   var res=calcular();
   ctlRows.forEach(function(c,i){
     c.cb.checked=fijo[i];c.r.classList.toggle('fijo',fijo[i]);c.rg.disabled=!fijo[i];
-    c.rg.value=Math.max(-50,Math.min(50,Math.round(esperado[i]*100)));
+    c.rg.min=-rango();c.rg.max=rango();c.rg.value=Math.max(-rango(),Math.min(rango(),Math.round(esperado[i]*100)));
     c.out.textContent=pct(esperado[i],fijo[i]?0:1);c.out.className=fijo[i]?'':'calc';
   });
   document.querySelectorAll('#small .panel').forEach(function(p,i){p.classList.toggle('fijo',fijo[i]);});
@@ -529,11 +540,11 @@ function renderFormula(res){
 // aporta cov(k,j)·w_k a cada columna j. La suma de la columna j es lo esperable
 // para j (y da el supuesto si j está fijada). Con una sola fila, el aporte es β·s.
 var hov3d=null, drag3d=null, vista='pasos', peso=new Array(N).fill(0);
-var ISO={A:38, PX:2.2, RT:8.45};      // medio ancho de celda; px por 1%; fila de totales
+var ISO={A:52, PX:2.2, RT:N+0.45};    // medio ancho de celda; px por 1% (según frecuencia); fila de totales
 ISO.B=ISO.A*Math.tan(Math.PI/6);
 ISO.HMAX=170; ISO.ML=96; ISO.MT=30;
-ISO.OY=ISO.MT+8*ISO.B+ISO.HMAX;
-ISO.W=ISO.ML+(8+ISO.RT+1)*ISO.A+24; ISO.H=ISO.OY+(ISO.RT+1)*ISO.B+ISO.HMAX+10;
+ISO.OY=ISO.MT+N*ISO.B+ISO.HMAX;
+ISO.W=ISO.ML+(N+ISO.RT+1)*ISO.A+24; ISO.H=ISO.OY+(ISO.RT+1)*ISO.B+ISO.HMAX+10;
 function isoP(r,c,h){return [ISO.ML+(c+r)*ISO.A, ISO.OY+(r-c)*ISO.B-(h||0)];}
 function poly(par,pts,at){return el('polygon',Object.assign({points:pts.map(function(p){return p[0].toFixed(1)+','+p[1].toFixed(1);}).join(' ')},at),par);}
 function sombra(hex,f){var n=[1,3,5].map(function(k){return Math.round(parseInt(hex.substr(k,2),16)*f);});return 'rgb('+n.join(',')+')';}
@@ -552,7 +563,7 @@ function init3d(){
   });
   svg3d.addEventListener('pointermove',function(ev){
     if(drag3d){var dy=drag3d.y-svgPt(svg3d,ev).y;
-      var s=Math.round(Math.max(-50,Math.min(50,drag3d.s0*100+dy/ISO.PX)))/100;
+      var s=Math.round(Math.max(-rango(),Math.min(rango(),drag3d.s0*100+dy/ISO.PX)))/100;
       if(s!==valFijo[drag3d.r]){valFijo[drag3d.r]=s;actualizarEscenario();}return;}
     var t=ev.target.closest&&ev.target.closest('[data-r],[data-t]');
     var k=t?(t.dataset.r!=null?t.dataset.r+','+t.dataset.c:'T'+t.dataset.t):null;
@@ -620,12 +631,12 @@ function render3d(){
     var b=txt(g,pc[0]-10,pc[1]-8,v.corto,{'text-anchor':'end','font-size':11.5});b.style.fill='var(--text-secondary)';
   });
   var pt=isoP(ISO.RT+0.5,0);var tt=txt(g,pt[0]-18,pt[1]+11,'Σ esperable',{'text-anchor':'end','font-size':11.5,'font-weight':700});tt.style.fill='var(--text-primary)';
-  var p0=isoP(ISO.RT+1.2,0),p1=isoP(0,8.4);
+  var p0=isoP(ISO.RT+1.2,0),p1=isoP(0,N+0.4);
   txt(g,p0[0]-8,p0[1]+14,'fila: la que movés ↘',{'text-anchor':'end','font-size':10.5});
   txt(g,p1[0]-6,p1[1]-8,'columna: la que responde ↗',{'text-anchor':'end','font-size':10.5});
   // 1) cajas que bajan
   cajas.forEach(function(k){if(k.h<0)caja(k.r,k.c,k.h,k.col,k.at);});
-  // 2) plano: matriz 8x8 + fila de totales
+  // 2) plano: matriz N×N + fila de totales
   function celda(r,c,at,fill,hov,extra){
     var gg=el('g',Object.assign({class:'iso-cell'},at),g);
     poly(gg,[isoP(r,c),isoP(r+1,c),isoP(r+1,c+1),isoP(r,c+1)],{fill:hov?'rgba(220,232,245,.22)':fill,stroke:hov?'#dce8f5':'rgba(127,168,196,.35)','stroke-width':hov?1.6:1});
@@ -651,8 +662,8 @@ function render3d(){
 
 /* ================= TABLA ================= */
 function renderTabla(){
-  var h='<table><thead><tr><th>Campaña</th>'+VARS.map(function(v){return '<th>'+v.corto+'</th>';}).join('')+'</tr></thead><tbody>';
-  for(var t=0;t<shocks[0].length;t++)h+='<tr><td>'+(Y0+t+1)+'</td>'+VARS.map(function(_,i){return '<td>'+pct(shocks[i][t])+'</td>';}).join('')+'</tr>';
+  var h='<table><thead><tr><th>'+(freq==='mensual'?'Mes':'Campaña')+'</th>'+VARS.map(function(v){return '<th>'+v.corto+'</th>';}).join('')+'</tr></thead><tbody>';
+  for(var t=0;t<shocks[0].length;t++)h+='<tr><td>'+obsLbl[t]+'</td>'+VARS.map(function(_,i){return '<td>'+pct(shocks[i][t])+'</td>';}).join('')+'</tr>';
   h+='<tr class="stat"><td>Media</td>'+VARS.map(function(_,i){return '<td>'+pct(media(shocks[i]))+'</td>';}).join('')+'</tr>';
   h+='<tr class="stat"><td>σ (desvío)</td>'+VARS.map(function(_,i){return '<td>'+fmt(SD[i]*100,1)+'%</td>';}).join('')+'</tr>';
   h+='<tr class="stat"><td>Varianza (%²)</td>'+VARS.map(function(_,i){return '<td>'+fmt(COV[i][i]*1e4,0)+'</td>';}).join('')+'</tr>';
@@ -661,16 +672,33 @@ function renderTabla(){
 
 /* ================= ARRANQUE ================= */
 var rzT;addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){renderBars(calcular(),'bars');},150);});
-function todo(){simular();renderSmall();renderHeat();renderScatter();actualizarEscenario();renderTabla();}
+function todo(){calcularShocks();textosFreq();renderSmall();renderHeat();renderScatter();actualizarEscenario();renderTabla();}
 document.querySelectorAll('[data-modo]').forEach(function(b){b.onclick=function(){modoHeat=b.dataset.modo;
   document.querySelectorAll('[data-modo]').forEach(function(x){x.classList.toggle('on',x===b);});renderHeat();};});
-document.getElementById('btnSim').onclick=function(){semilla++;todo();};
-fijo[0]=true;valFijo[0]=-0.20;   // escenario inicial: baja de la soja
+function ponerFreq(f){
+  // al cambiar de frecuencia, los supuestos se reescalan por σ (un −1σ sigue siendo −1σ)
+  var sd0=SD?SD.slice():null;freq=f;ISO.PX=f==='mensual'?5.5:2.2;
+  document.querySelectorAll('[data-freq]').forEach(function(x){x.classList.toggle('on',x.dataset.freq===f);});
+  calcularShocks();
+  if(sd0)VARS.forEach(function(_,i){if(fijo[i])valFijo[i]=Math.max(-rango(),Math.min(rango(),Math.round(valFijo[i]/sd0[i]*SD[i]*100)))/100;});
+  todo();
+}
+document.querySelectorAll('[data-freq]').forEach(function(b){b.onclick=function(){if(b.dataset.freq!==freq)ponerFreq(b.dataset.freq);};});
 document.querySelectorAll('[data-vista]').forEach(function(b){b.onclick=function(){vista=b.dataset.vista;
   document.querySelectorAll('[data-vista]').forEach(function(x){x.classList.toggle('on',x===b);});
   document.getElementById('vista3d').hidden=vista!=='3d';document.getElementById('vistaPasos').hidden=vista==='3d';
   moverSelector(vista==='3d');actualizarEscenario();};});
-renderCtls();init3d();todo();
+fijo[0]=true;valFijo[0]=-0.20;   // escenario inicial: baja de la soja (−20% por campaña)
+fetch('datos/escenarios/series_usd.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(function(d){
+  DATOS=d;
+  VARS.forEach(function(v){var s=(d.series||[]).filter(function(x){return x.id===v.id;})[0];if(!s)throw new Error('Falta la serie '+v.id);v.serie=s.serie;});
+  var f=document.getElementById('pieFuente');
+  if(d.descargado)f.textContent=f.textContent.replace(/\.$/,'')+' (descargados el '+d.descargado.slice(8,10)+'/'+d.descargado.slice(5,7)+'/'+d.descargado.slice(0,4)+').';
+  prepararNiveles();renderCtls();init3d();todo();
+}).catch(function(e){
+  document.getElementById('small').innerHTML='<div class="cargando aviso">No se pudieron cargar las series de precios ('+e.message+').</div>';
+  if(window.console)console.error(e);
+});
 })();
 </script>
 </body>
