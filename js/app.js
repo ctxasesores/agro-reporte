@@ -60,6 +60,26 @@ async function ctxAuthHeaders() {
   } catch (e) { /* sin sesión: el servidor responde 401 y la UI lo muestra */ }
   return ctxAuthHeadersSync();
 }
+
+// agente-agro valida la sesión contra el servidor de autenticación, no sólo
+// la firma del token. Si la sesión se cerró en otro lado (cerrar sesión o
+// cambiar de usuario en otro navegador), el token guardado sigue sirviendo
+// para leer tablas y la app parece logueada, pero el agente responde 401.
+// Se renueva la sesión y se reintenta una vez; si no se puede, la sesión
+// está caída de verdad y cada panel muestra CTX_MSG_SESION_CAIDA.
+const CTX_MSG_SESION_CAIDA = 'Tu sesión se cerró desde otro navegador o dispositivo. Cerrá sesión y volvé a ingresar para usar el Asesor IA.';
+async function ctxFetchAgente(url, init) {
+  let resp = await fetch(url, { ...init, headers: await ctxAuthHeaders() });
+  if (resp.status !== 401) return resp;
+  try {
+    const { data, error } = await sb.auth.refreshSession();
+    if (!error && data?.session?.access_token) {
+      _ctxAccessToken = data.session.access_token;
+      resp = await fetch(url, { ...init, headers: ctxAuthHeadersSync() });
+    }
+  } catch (e) { /* queda el 401 original */ }
+  return resp;
+}
 // ── KPIs · pestañas y tablero financiero (kpi-financiero.js) ──
 let kpiTabActiva = 'financiero';
 function setKpiTab(tab) {
@@ -269,7 +289,9 @@ async function logout() {
   if (cerrandoSesion) return;
   cerrandoSesion = true;
   // La sesión se cierra mientras la animación (js/login-animacion.js) desarma la barra lateral.
-  const salida = sb ? sb.auth.signOut() : Promise.resolve();
+  // scope local: cerrar sesión en este navegador no cierra las de otros (antes
+  // dejaba al otro navegador "logueado" pero con el Asesor IA en 401).
+  const salida = sb ? sb.auth.signOut({ scope: 'local' }) : Promise.resolve();
   try { if (window.ctxLoginAnim) await window.ctxLoginAnim.desarmarPanel(); } catch (e) {}
   await salida;
   location.reload();
@@ -420,7 +442,7 @@ async function loadApp() {
   }
   if (sesionVencida) {
     // La sesión realmente venció: volvemos al login sin mensajes alarmantes.
-    try { await sb.auth.signOut(); } catch (e) {}
+    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
     currentUser = null;
     document.getElementById('loginScreen').style.display = 'flex';
     return;
@@ -432,7 +454,7 @@ async function loadApp() {
   }
   if (!cli) {
     // La consulta anduvo bien y el perfil realmente no existe.
-    if (sb) await sb.auth.signOut();
+    if (sb) await sb.auth.signOut({ scope: 'local' });
     alert('Tu cuenta existe, pero todavía no tiene perfil comercial habilitado. Contactá a CTX para activar tus paneles.');
     location.reload();
     return;
