@@ -11,6 +11,7 @@
   --text-primary:#dce8f5; --text-secondary:#9fbdd3; --text-muted:#7fa8c4;
   --grid:rgba(255,255,255,.08); --axis:rgba(255,255,255,.22);
   --series-1:#338ced;      /* azul: series y polo positivo */
+  --pos:#2ab88a;           /* verde: esperable sube */
   --neg:#eb6263;           /* rojo: polo negativo */
   --mid:#2a4157;           /* gris neutro del divergente sobre la superficie */
   --acento:#d4a017;        /* oro de la marca: recta de regresión / supuestos */
@@ -44,7 +45,19 @@ svg text{font-family:inherit;fill:var(--text-secondary)}
 @media (max-width:900px){.two{grid-template-columns:1fr}}
 .tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
 .cell{cursor:pointer}
-#heat{overflow-x:auto}#heat svg{min-width:470px}
+#heat svg{min-width:470px}
+#heat{overflow-x:auto}
+.vistas{display:flex;gap:6px;margin:2px 0 14px;flex-wrap:wrap}
+.vistas .btn{padding:9px 14px;font-size:13px}
+.v3d{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:980px){.v3d{grid-template-columns:1fr}}
+#iso svg{touch-action:none;user-select:none;-webkit-user-select:none}
+.iso-cell{cursor:ns-resize}
+.lado label{display:block;font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px}
+.lado select{width:100%;background:var(--surface-2);color:var(--text-primary);border:1px solid var(--borde);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;margin-bottom:12px}
+.lado .rg{display:grid;grid-template-columns:1fr 52px;gap:8px;align-items:center;margin-bottom:12px}
+.lado .rg input{width:100%;accent-color:#d4a017}
+.lado .rg output{text-align:right;font-weight:700;color:#f0ca60;font-variant-numeric:tabular-nums}
 #tip{position:fixed;pointer-events:none;background:#081a2b;border:1px solid rgba(255,255,255,.16);color:var(--text-primary);font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.4);z-index:50;display:none;max-width:280px}
 #tip b{font-weight:700}
 #tip .m{color:var(--text-secondary)}
@@ -100,6 +113,35 @@ tr.stat td{color:#f0ca60;font-weight:600}
     <div class="grid-sm" id="small"></div>
   </div>
 
+  <div class="vistas" role="tablist">
+    <button class="btn on" data-vista="pasos" role="tab">Paso a paso (2 y 3 por separado)</button>
+    <button class="btn" data-vista="3d" role="tab">Matriz 3D · pasos 2 y 3 juntos</button>
+  </div>
+
+  <!-- VISTA 3D -->
+  <div class="card" id="vista3d" hidden>
+    <h2><span class="paso">PASOS 2 + 3</span>La matriz que mueve el escenario</h2>
+    <p class="hint">Cada celda del plano es un par de variables (fila × columna) con su covarianza. Pasá el cursor para marcar una celda; hacé clic en una fila para elegir la variable que movés: sus celdas se marcan con la covarianza. Después <b>arrastrá hacia arriba o abajo</b>: la celda elegida es el supuesto y cada celda de su fila sube o baja lo esperable para esa columna, β = cov/var × supuesto.</p>
+    <div class="v3d">
+      <div id="iso"></div>
+      <div class="lado">
+        <label for="sel3d">Variable que movés</label>
+        <select id="sel3d"></select>
+        <label for="rg3d">Supuesto</label>
+        <div class="rg"><input type="range" id="rg3d" min="-50" max="50" step="1"><output id="out3d"></output></div>
+        <p class="aviso" id="aviso3d"></p>
+        <div id="bars3d"></div>
+        <div class="leg">
+          <span><i class="sq" style="background:var(--acento)"></i>Supuesto</span>
+          <span><i class="sq" style="background:var(--pos)"></i>Sube</span>
+          <span><i class="sq" style="background:var(--neg)"></i>Baja</span>
+          <span><i style="background:#dce8f5"></i>±1σ con escenario</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="vistaPasos">
   <!-- PASO 2 -->
   <div class="two">
     <div class="card">
@@ -135,7 +177,7 @@ tr.stat td{color:#f0ca60;font-weight:600}
         <div id="bars"></div>
         <div class="leg">
           <span><i class="sq" style="background:var(--acento)"></i>Supuesto (fijado)</span>
-          <span><i class="sq" style="background:var(--series-1)"></i>Esperable: sube</span>
+          <span><i class="sq" style="background:var(--pos)"></i>Esperable: sube</span>
           <span><i class="sq" style="background:var(--neg)"></i>Esperable: baja</span>
           <span><i style="background:rgba(255,255,255,.28)"></i>±1σ sin escenario</span>
           <span><i style="background:#dce8f5"></i>±1σ con escenario</span>
@@ -143,6 +185,7 @@ tr.stat td{color:#f0ca60;font-weight:600}
       </div>
     </div>
     <div class="formula" id="formula"></div>
+  </div>
   </div>
 
   <!-- TABLA -->
@@ -423,10 +466,10 @@ function actualizarEscenario(){
     c.out.textContent=pct(esperado[i],fijo[i]?0:1);c.out.className=fijo[i]?'':'calc';
   });
   document.querySelectorAll('#small .panel').forEach(function(p,i){p.classList.toggle('fijo',fijo[i]);});
-  renderBars(res);renderFormula(res);
+  renderBars(res,'bars');renderBars(res,'bars3d');renderFormula(res);render3d();
 }
-function renderBars(res){
-  var cont=document.getElementById('bars');cont.innerHTML='';
+function renderBars(res,id){
+  var cont=document.getElementById(id);if(!cont||!cont.offsetParent&&cont.clientWidth===0&&id!=='bars')return;cont.innerHTML='';
   var W=Math.max(360,Math.min(640,cont.clientWidth||560)),rowH=34,ml=96,mr=70,mt=22,mb=24,H=mt+N*rowH+mb,pw=W-ml-mr;
   var lim=0.1;VARS.forEach(function(_,i){lim=Math.max(lim,Math.abs(esperado[i])+SD[i]);});
   var tk=niceTicks(-lim,lim,4);lim=Math.max(Math.abs(tk.ticks[0]),Math.abs(tk.ticks[tk.ticks.length-1]),lim);
@@ -443,7 +486,7 @@ function renderBars(res){
     el('line',{x1:X(-SD[i]),x2:X(SD[i]),y1:cy,y2:cy,stroke:'rgba(255,255,255,.28)','stroke-width':1.5},svg);
     [-SD[i],SD[i]].forEach(function(x){el('line',{x1:X(x),x2:X(x),y1:cy-5,y2:cy+5,stroke:'rgba(255,255,255,.28)','stroke-width':1.5},svg);});
     // barra
-    var x0=X(0),x1=X(e),col=fijo[i]?'var(--acento)':(e>=0?'var(--series-1)':'var(--neg)');
+    var x0=X(0),x1=X(e),col=fijo[i]?'var(--acento)':(e>=0?'var(--pos)':'var(--neg)');
     var w=Math.abs(x1-x0);
     if(w>0.5){var r=Math.min(4,w/2),L=Math.min(x0,x1),Rr=Math.max(x0,x1),y=cy-bh/2;
       // redondeo sólo en el extremo de dato, anclado en el cero
@@ -487,6 +530,118 @@ function renderFormula(res){
   }
 }
 
+
+/* ================= VISTA 3D: MATRIZ ISOMÉTRICA (pasos 2 + 3) ================= */
+// La fila de la variable elegida se "levanta": la celda (i,i) es el supuesto que
+// arrastrás; cada celda (i,j) sube o baja lo esperable para j = β·supuesto, β = cov/var.
+var sel3d=0, hov3d=null, drag3d=null, vista='pasos';
+var ISO={A:40, PX:2.2};               // medio ancho de celda; px por cada 1% de altura
+ISO.B=ISO.A*Math.tan(Math.PI/6);
+ISO.HMAX=175; ISO.ML=96; ISO.MT=30;
+ISO.OY=ISO.MT+8*ISO.B+ISO.HMAX;
+ISO.W=ISO.ML+16*ISO.A+24; ISO.H=ISO.OY+8*ISO.B+ISO.HMAX+10;
+function isoP(r,c,h){return [ISO.ML+(c+r)*ISO.A, ISO.OY+(r-c)*ISO.B-(h||0)];}
+function poly(par,pts,at){return el('polygon',Object.assign({points:pts.map(function(p){return p[0].toFixed(1)+','+p[1].toFixed(1);}).join(' ')},at),par);}
+function sombra(hex,f){var n=[1,3,5].map(function(k){return Math.round(parseInt(hex.substr(k,2),16)*f);});return 'rgb('+n.join(',')+')';}
+var svg3d, escena3d;
+function init3d(){
+  var cont=document.getElementById('iso');
+  svg3d=el('svg',{viewBox:'0 0 '+ISO.W+' '+ISO.H,role:'img','aria-label':'Matriz de covarianzas en vista isométrica'},cont);
+  escena3d=el('g',{},svg3d);
+  svg3d.addEventListener('pointerdown',function(ev){
+    var t=ev.target.closest&&ev.target.closest('[data-r]');if(!t)return;
+    var r=+t.dataset.r;ev.preventDefault();
+    if(r!==sel3d||!fijo[r]||fijo.filter(Boolean).length>1)elegir3d(r,0);
+    drag3d={y:svgPt(svg3d,ev).y,s0:valFijo[sel3d],movio:false};
+    svg3d.setPointerCapture(ev.pointerId);hideTip();
+  });
+  svg3d.addEventListener('pointermove',function(ev){
+    if(drag3d){var dy=drag3d.y-svgPt(svg3d,ev).y;if(Math.abs(dy)>2)drag3d.movio=true;
+      var s=Math.round(Math.max(-50,Math.min(50,drag3d.s0*100+dy/ISO.PX)))/100;
+      if(s!==valFijo[sel3d]){valFijo[sel3d]=s;actualizarEscenario();}return;}
+    var t=ev.target.closest&&ev.target.closest('[data-r]');
+    var k=t?t.dataset.r+','+t.dataset.c:null;
+    if(k!==hov3d){hov3d=k;render3d();}
+    if(t)tip3d(+t.dataset.r,+t.dataset.c,ev);else hideTip();
+  });
+  function fin(){drag3d=null;}
+  svg3d.addEventListener('pointerup',fin);svg3d.addEventListener('pointercancel',fin);
+  svg3d.addEventListener('pointerleave',function(){if(!drag3d){hov3d=null;render3d();hideTip();}});
+  var selv=document.getElementById('sel3d');
+  VARS.forEach(function(v,i){var o=document.createElement('option');o.value=i;o.textContent=v.nom;selv.appendChild(o);});
+  selv.onchange=function(){elegir3d(+selv.value,0);};
+  document.getElementById('rg3d').oninput=function(e){if(!fijo[sel3d])elegir3d(sel3d,0);valFijo[sel3d]=+e.target.value/100;actualizarEscenario();};
+}
+function elegir3d(i,s){sel3d=i;for(var k=0;k<N;k++){fijo[k]=k===i;valFijo[k]=k===i?s:0;}actualizarEscenario();}
+function tip3d(r,c,ev){
+  var h='<b>'+VARS[r].nom+' × '+VARS[c].nom+'</b><br>';
+  h+=(r===c?'Varianza: <b>'+fmt(COV[r][r]*1e4,0)+' %²</b> (σ '+fmt(SD[r]*100,1)+'%)':'Covarianza: <b>'+fmt(COV[r][c]*1e4,0)+' %²</b> · ρ '+fmt(CORR[r][c],2))+'<br>';
+  if(r===sel3d&&fijo[r]){
+    if(r===c)h+='Supuesto: <b>'+pct(valFijo[r],0)+'</b><br><span class="m">Arrastrá hacia arriba o abajo</span>';
+    else h+='β = '+fmt(COV[r][c]*1e4,0)+' / '+fmt(COV[r][r]*1e4,0)+' = '+fmt(COV[r][c]/COV[r][r],2)+'<br>Esperable para '+VARS[c].corto+': <b>'+pct(esperado[c],1)+'</b>';
+  }else h+='<span class="m">Clic o arrastre: mover '+VARS[r].nom.toLowerCase()+'</span>';
+  showTip(h,ev);
+}
+function render3d(){
+  if(!escena3d)return;
+  var g=escena3d;while(g.firstChild)g.removeChild(g.firstChild);
+  var unico=fijo[sel3d]&&fijo.filter(Boolean).length===1;
+  var alt=function(c){return unico?esperado[c]*100*ISO.PX:0;};
+  var hv=hov3d?hov3d.split(',').map(Number):null;
+  function caja(par,r,c,h,col,at){
+    // h>0 sube desde el plano; h<0 baja. Caras visibles: frente-izq (c) y frente-der (r+1)
+    var top=h>0?h:0, bot=h>0?0:h;
+    var a=isoP(r,c),b=isoP(r+1,c),d=isoP(r+1,c+1),e=isoP(r,c+1);
+    var up=function(p,z){return [p[0],p[1]-z];};
+    var gg=el('g',Object.assign({'data-r':r,'data-c':c,class:'iso-cell'},at||{}),par);
+    poly(gg,[up(a,top),up(b,top),up(b,bot),up(a,bot)],{fill:sombra(col,.78)});
+    poly(gg,[up(b,top),up(d,top),up(d,bot),up(b,bot)],{fill:sombra(col,.6)});
+    poly(gg,[up(a,top),up(e,top),up(d,top),up(b,top)],{fill:sombra(col,1),stroke:'rgba(13,32,53,.55)','stroke-width':1});
+    return gg;
+  }
+  function colDe(r,c){var v=esperado[c];return r===c?'#d4a017':(v>=0?'#2ab88a':'#eb6263');}
+  function etiqueta(r,c,h){
+    var v=esperado[c];if(Math.abs(h)<1&&r!==c)return;
+    var p=isoP(r+0.5,c+0.5,h>0?h:0);
+    var y=h>0?p[1]-8:isoP(r+1,c+0.5)[1]-h+15;
+    var t=txt(g,p[0],y,(r===c?'':'')+pct(v,0),{'text-anchor':'middle','font-size':12,'font-weight':700,'paint-order':'stroke',stroke:'#0d2035','stroke-width':3.5,'stroke-linejoin':'round'});
+    t.style.fill=r===c?'#f0ca60':'var(--text-primary)';
+  }
+  var orden=[];for(var r=0;r<N;r++)for(var c=0;c<N;c++)orden.push([r,c]);
+  orden.sort(function(p,q){return (p[0]-p[1])-(q[0]-q[1])||p[0]-q[0];});
+  // rótulos de filas y columnas
+  VARS.forEach(function(v,i){
+    var pr=isoP(i+0.5,0),pc=isoP(0,i+0.5);
+    var a=txt(g,pr[0]-18,pr[1]+11,v.corto,{'text-anchor':'end','font-size':11.5,'font-weight':i===sel3d?700:500});
+    a.style.fill=i===sel3d?'#f0ca60':'var(--text-secondary)';
+    var b=txt(g,pc[0]-10,pc[1]-8,v.corto,{'text-anchor':'end','font-size':11.5});b.style.fill='var(--text-secondary)';
+  });
+  var p0=isoP(8.6,0),p1=isoP(0,8.4);
+  txt(g,p0[0]-8,p0[1]+14,'fila: la que movés ↘',{'text-anchor':'end','font-size':10.5});
+  txt(g,p1[0]-6,p1[1]-8,'columna: la que responde ↗',{'text-anchor':'end','font-size':10.5});
+  // 1) columnas que bajan (debajo del plano)
+  if(unico)orden.forEach(function(p){if(p[0]===sel3d&&alt(p[1])<0)caja(g,p[0],p[1],alt(p[1]),colDe(p[0],p[1]));});
+  // 2) plano semitransparente
+  orden.forEach(function(p){var r=p[0],c=p[1];
+    var enFila=r===sel3d, espejo=c===sel3d&&r!==sel3d, hov=hv&&hv[0]===r&&hv[1]===c;
+    var fill=hov?'rgba(220,232,245,.22)':enFila?'rgba(212,160,23,.10)':espejo?'rgba(255,255,255,.07)':'rgba(26,51,73,.62)';
+    var gg=el('g',{'data-r':r,'data-c':c,class:'iso-cell'},g);
+    poly(gg,[isoP(r,c),isoP(r+1,c),isoP(r+1,c+1),isoP(r,c+1)],{fill:fill,stroke:hov?'#dce8f5':'rgba(127,168,196,.35)','stroke-width':hov?1.6:1});
+    if(enFila||espejo)poly(gg,[isoP(r+.08,c+.08),isoP(r+.92,c+.08),isoP(r+.92,c+.92),isoP(r+.08,c+.92)],
+      {fill:'none',stroke:r===c?'#f0ca60':enFila?'rgba(240,202,96,.75)':'rgba(220,232,245,.3)','stroke-width':r===c?2.4:1.4,'stroke-dasharray':r===c?'none':'5 3'});
+    if(enFila&&Math.abs(alt(c))<1){var m=isoP(r+.5,c+.5);
+      var t=txt(gg,m[0],m[1]+4,fmt(COV[r][c]*1e4,0),{'text-anchor':'middle','font-size':11,'font-weight':700});t.style.fill='var(--text-primary)';}
+  });
+  // 3) columnas que suben
+  if(unico)orden.forEach(function(p){if(p[0]===sel3d&&alt(p[1])>0)caja(g,p[0],p[1],alt(p[1]),colDe(p[0],p[1]));});
+  if(unico)for(var c2=0;c2<N;c2++)etiqueta(sel3d,c2,alt(c2));
+  // panel lateral
+  document.getElementById('sel3d').value=sel3d;
+  var rg=document.getElementById('rg3d');rg.value=Math.round((fijo[sel3d]?valFijo[sel3d]:0)*100);
+  document.getElementById('out3d').textContent=pct(fijo[sel3d]?valFijo[sel3d]:0,0);
+  document.getElementById('aviso3d').textContent=unico?'':'El paso 3 tiene '+fijo.filter(Boolean).length+' variables fijadas. Elegí una variable (clic en una fila) para verla acá.';
+}
+
 /* ================= TABLA ================= */
 function renderTabla(){
   var h='<table><thead><tr><th>Campaña</th>'+VARS.map(function(v){return '<th>'+v.corto+'</th>';}).join('')+'</tr></thead><tbody>';
@@ -498,13 +653,18 @@ function renderTabla(){
 }
 
 /* ================= ARRANQUE ================= */
-var rzT;addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){renderBars(calcular());},150);});
+var rzT;addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){var r=calcular();renderBars(r,'bars');renderBars(r,'bars3d');},150);});
 function todo(){simular();renderSmall();renderHeat();renderScatter();actualizarEscenario();renderTabla();}
 document.querySelectorAll('[data-modo]').forEach(function(b){b.onclick=function(){modoHeat=b.dataset.modo;
   document.querySelectorAll('[data-modo]').forEach(function(x){x.classList.toggle('on',x===b);});renderHeat();};});
 document.getElementById('btnSim').onclick=function(){semilla++;todo();};
 fijo[0]=true;valFijo[0]=-0.20;   // escenario inicial: baja de la soja
-renderCtls();todo();
+document.querySelectorAll('[data-vista]').forEach(function(b){b.onclick=function(){vista=b.dataset.vista;
+  document.querySelectorAll('[data-vista]').forEach(function(x){x.classList.toggle('on',x===b);});
+  document.getElementById('vista3d').hidden=vista!=='3d';document.getElementById('vistaPasos').hidden=vista==='3d';
+  if(vista==='3d'){var k=fijo.indexOf(true);if(k>=0)sel3d=k;}
+  actualizarEscenario();};});
+renderCtls();init3d();todo();
 })();
 </script>
 </body>
