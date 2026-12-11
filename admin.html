@@ -1345,7 +1345,7 @@ async function doLogin() {
     .eq('id', data.user.id)
     .single();
   if (perfilError || !perfil?.es_admin) {
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: 'local' });
     btn.disabled = false;
     btn.textContent = 'Ingresar';
     setLoginError('Esta cuenta no tiene permisos de administrador.');
@@ -1359,7 +1359,7 @@ async function doLogin() {
   loadAll();
 }
 async function logout() {
-  if (sb) await sb.auth.signOut();
+  if (sb) await sb.auth.signOut({ scope: 'local' });
   location.reload();
 }
 
