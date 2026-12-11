@@ -131,6 +131,9 @@ body { background:var(--negro-b); color:var(--texto); min-height:100vh; -webkit-
 .sidebar.collapsed .btn-logout { width:100%; min-width:0; height:42px; padding:0 8px; font-size:17px; display:flex; align-items:center; justify-content:center; border-radius:10px; }
 .sidebar.collapsed .btn-logout .nav-label { display:none; }
 .sidebar.collapsed .btn-logout .logout-icon { display:inline !important; color:rgba(212,160,23,.82); font-size:17px; line-height:1; }
+.btn-oculto { display:block; width:100%; height:14px; margin:0 0 6px; padding:0; background:transparent; border:none; border-radius:6px; cursor:pointer; color:transparent; font-size:10px; letter-spacing:.8px; text-transform:uppercase; transition:color .2s, background .2s, height .2s; }
+.btn-oculto:hover, .btn-oculto:focus-visible { color:rgba(212,160,23,.7); background:rgba(212,160,23,.06); height:22px; outline:none; }
+.sidebar.collapsed .btn-oculto span { display:none; }
 
 /* ── TOPBAR MOBILE ── */
 .topbar-mobile { display:none; background:var(--negro); padding:12px 16px; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
