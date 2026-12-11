@@ -773,13 +773,13 @@
      en pantalla; lo de adentro aparece con su bloque y lo de más abajo, normal.
      Mientras se eligen las piezas, el tablero queda tapado (clase
      ctx-vista-oculta) para que no se vea un instante antes de dibujarse. */
-  const VISTAS = ['agricultura', 'kpis', 'ganaderia', 'tambo', 'mercado'];
+  const VISTAS = ['agricultura', 'kpis', 'ganaderia', 'tambo', 'mercado', 'escenarios'];
   const vistasHechas = new Set();
   const SEL_PIEZAS = '.hero, .hero > :not(.kpis), .hero .kpi-card, .hero .kpi-chart-col, .kpi-tab-bar, ' +
     '[class*="card"], [class*="banner"], .section-title, ' +
     // Mercado: encabezado, pestañas y las cuatro tarjetas de valores (sin clase propia).
     '#view-mercado .page-body > div:first-child, #mercado-tab-bar, #mercado-kpis-row > div';
-  // Ganadería y Tambo (iframes): franja del encabezado, sus textos y botones,
+  // Ganadería, Tambo y Escenarios (iframes): franja del encabezado, sus textos y botones,
   // las barras de período y de tambos, y cada tarjeta.
   const SEL_PIEZAS_EMB = '.report-hero, .report-headline > *, .report-actions, .report-hero > .save-row, ' +
     '.hero-notas, .esc-bar, .mt-barra, [class*="card"]';

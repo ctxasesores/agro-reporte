@@ -16,7 +16,9 @@
         `'js/riesgo-productivo.js?v=…'`, que es un módulo que se carga a
         demanda (la ruta se resuelve contra la raíz del repo).
      2) El ?v= del iframe del tambo (buildTamboSrc en js/app.js) pasa a
-        ser la huella de Tambo/tambo_integrado_PRODUCCION_v1.html.
+        ser la huella de Tambo/tambo_integrado_PRODUCCION_v1.html, y el
+        del iframe de escenarios (data-src en index.html), la huella de
+        escenarios_covarianza.html.
      3) SHELL_ASSETS en sw.js se arma con las mismas URLs que pide
         index.html (con su ?v=), más las que sus JS cargan a demanda, para
         que el fallback sin conexión las encuentre tal cual.
@@ -110,11 +112,20 @@ function versionarTambo() {
   poner(rel, contenido(rel).replace(RE_TAMBO, `$1${huellaDe(TAMBO)}$3`));
 }
 
+/* ---------- 2b) ?v= del iframe de escenarios (data-src, en index.html) ---------- */
+const ESCENARIOS = 'escenarios_covarianza.html';
+const RE_ESC = /(data-src="escenarios_covarianza\.html\?v=)([^"]*)(")/;
+function versionarEscenarios() {
+  if (!RE_ESC.test(contenido('index.html'))) { avisos.push('no encontré el data-src de escenarios_covarianza.html'); return; }
+  poner('index.html', contenido('index.html').replace(RE_ESC, `$1${huellaDe(ESCENARIOS)}$3`));
+}
+
 // Se repite hasta que nada cambie: un módulo cambia el ?v= dentro de app.js,
 // eso cambia la huella de app.js y por lo tanto su ?v= en index.html.
 for (let pasada = 0; pasada < 6; pasada++) {
   const antes = JSON.stringify([...nuevos]);
   versionarTambo();
+  versionarEscenarios();
   for (const js of jsLocales) versionarRefs(js, '');
   for (const html of htmlDelRepo()) versionarRefs(html, path.posix.dirname(html));
   if (JSON.stringify([...nuevos]) === antes) break;
