@@ -1057,6 +1057,11 @@ function switchDashboard(view, el) {
     const target = buildTamboSrc(modoTam);
     if (frame && frame.src !== new URL(target, window.location.href).href) frame.src = target;
   }
+  if (view === 'escenarios') {
+    // Se carga recién la primera vez que se abre: no pesa en el arranque de la app
+    const frame = document.getElementById('frame-escenarios');
+    if (frame && !frame.getAttribute('src')) frame.src = frame.dataset.src;
+  }
   if (view === 'mercado') {
     // Panel nativo — sin iframe. KPI y memoria se actualizan via switchDashboard override en el bloque de agente mercado
   }
