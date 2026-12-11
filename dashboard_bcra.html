@@ -57,6 +57,18 @@
     body.embed-mode .hero { padding-right: 60px; }
     .hero-main { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
     .badge { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: rgba(212,160,23,.09); border: 1px solid rgba(212,160,23,.28); color: var(--oro-l); font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
+    /* Botón para forzar la actualización: solo lo ven los administradores (clientes.es_admin). */
+    .badge-fila { align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+    .btn-forzar { width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid transparent; background: transparent; color: var(--oro-l); opacity: .45; cursor: pointer; }
+    .btn-forzar[hidden] { display: none; }
+    .btn-forzar:hover:not(:disabled), .btn-forzar:focus-visible { opacity: 1; border-color: rgba(212,160,23,.35); background: rgba(212,160,23,.1); }
+    .btn-forzar:disabled { opacity: .9; cursor: default; }
+    .btn-forzar svg { width: 13px; height: 13px; }
+    .btn-forzar.girando svg { animation: girar 1s linear infinite; }
+    @keyframes girar { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .btn-forzar.girando svg { animation: none; } }
+    .forzar-estado { font-size: 11px; line-height: 1.35; color: var(--tenue); }
+    .forzar-estado .error { font-size: 11px; }
     .hero h1 { font-size: 28px; line-height: 1.1; font-weight: 700; color: #fff; letter-spacing: -.5px; }
     .hero p { max-width: 640px; font-size: 14px; line-height: 1.45; color: var(--muted); }
     .hero-meta { flex: 1 1 500px; display: flex; flex-wrap: wrap; gap: 10px; align-content: center; }
@@ -185,7 +197,13 @@
 <main class="page">
     <header class="hero">
         <div class="hero-main">
-            <span class="badge">Indicadores macro</span>
+            <div class="badge-fila">
+                <span class="badge">Indicadores macro</span>
+                <button type="button" class="btn-forzar no-png" id="btn-forzar" hidden title="Forzar la actualización: BCRA, pizarra y bonos (solo administradores)" aria-label="Forzar la actualización de los datos del panel">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg>
+                </button>
+                <span class="forzar-estado no-png" id="forzar-estado" role="status" aria-live="polite"></span>
+            </div>
             <h1>Panel BCRA</h1>
             <p>Reservas, tipo de cambio, tasas, inflación, CER y UVA. Debajo, los granos de pizarra medidos en pesos, dólares y bonos soberanos.</p>
             <div class="png-fila">
@@ -655,7 +673,12 @@ const CURVA_FAM = [
 const DESC = {};
 function aplicarRangos(filas) {
     const R = Curva.rangos(filas);
-    for (const g of Object.keys(R)) DESC[g] = { ...R[g], r: R[g].ini / 100 };
+    for (const g of Object.keys(R)) {
+        // Si se movió el selector y la tasa sigue dentro del rango, se mantiene (por ejemplo, al forzar la
+        // actualización). Si no, arranca en el valor inicial.
+        const antes = DESC[g], r = antes && antes.elegida ? antes.r * 100 : null;
+        DESC[g] = r != null && r >= R[g].min && r <= R[g].max ? { ...R[g], r: r / 100, elegida: true } : { ...R[g], r: R[g].ini / 100 };
+    }
 }
 aplicarRangos([]);
 const SELECTOR = {
@@ -864,6 +887,7 @@ document.getElementById('curvas').addEventListener('input', e => {
     const grupo = ctl.dataset.grupo, v = Number(inp.value);
     if (!DESC[grupo] || !Number.isFinite(v)) return;
     DESC[grupo].r = v / 100;
+    DESC[grupo].elegida = true;
     ctl.querySelector('.tasa-val').textContent = pctTasa(v);
     inp.setAttribute('aria-valuetext', pctTasa(v));
     if (_pendiente[grupo]) return;
@@ -1071,6 +1095,71 @@ async function descargarPNG() {
 }
 
 document.getElementById('btn-png').addEventListener('click', descargarPNG);
+
+// ── Forzar la actualización (solo administradores) ──────────────────
+// Corre a mano las mismas cargas que los cron, en el orden de los cron: primero BCRA (el A3500 del día
+// lo usan la pizarra y los bonos linked) y después pizarra y bonos, juntas. Al final relee el panel.
+// La de bonos, como el cron, solo guarda después de las 17:30 de Argentina: antes contesta el motivo.
+// El botón se muestra solo si la sesión es de un admin. Las funciones ya aceptan la clave pública
+// (así las llaman el cron y el admin): esconder el botón no cambia quién puede llamarlas.
+const FUNCTIONS_URL = SUPA_URL + '/functions/v1';
+async function llamarFuncion(nombre, cuerpo) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 90000);
+    try {
+        const r = await fetch(`${FUNCTIONS_URL}/${nombre}`, {
+            method: 'POST', signal: ctl.signal,
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SUPA_KEY, 'apikey': SUPA_KEY },
+            body: JSON.stringify(cuerpo || {}),
+        });
+        const d = await r.json().catch(() => ({}));
+        return r.ok ? d : { ...d, ok: false, error: d.error || 'HTTP ' + r.status };
+    } catch (e) {
+        return { ok: false, error: e.name === 'AbortError' ? 'sin respuesta en 90 s' : 'no respondió' };
+    } finally {
+        clearTimeout(t);
+    }
+}
+const Forzar = {
+    // Texto corto de cada resultado. ✗ = la carga falló; el resto es información.
+    bcra: d => d.ok ? `BCRA ✓ ${d.actualizadas != null ? d.actualizadas + ' series' : ''}`.trim() : `BCRA ✗ ${d.error || 'error'}`,
+    pizarra: d => d.ok ? `pizarra ✓ ${d.fecha_mercado ? fechaCorta(d.fecha_mercado) : ''}${d.total ? ` (${d.exitosos}/${d.total})` : ''}`.replace(/\s+/g, ' ').trim() : `pizarra ✗ ${d.error || 'error'}`,
+    bonos: d => d.omitida ? `bonos: ${d.motivo || 'no se corrió'}` : d.ok ? (d.sin_rueda ? 'bonos: sin rueda nueva (feriado)' : `bonos ✓ ${d.guardadas} cierres`) : `bonos ✗ ${d.error || 'error'}`,
+};
+async function esAdmin() {
+    try {
+        const { data } = await sb.auth.getSession();
+        const user = data && data.session && data.session.user;
+        if (!user) return false;
+        const { data: fila, error } = await sb.from('clientes').select('es_admin').eq('id', user.id).maybeSingle();
+        return !error && !!(fila && fila.es_admin);
+    } catch (e) {
+        return false;
+    }
+}
+async function forzarActualizacion() {
+    const btn = document.getElementById('btn-forzar'), estado = document.getElementById('forzar-estado');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('girando');
+    const poner = t => { estado.textContent = t; };
+    try {
+        poner('Actualizando BCRA…');
+        const bcra = await llamarFuncion('actualizar-bcra', {});
+        poner('Actualizando pizarra y bonos…');
+        const [piz, bon] = await Promise.all([llamarFuncion('actualizar-bcr-pizarra', {}), llamarFuncion('actualizar-bonos', {})]);
+        poner('Releyendo el panel…');
+        let relectura = '';
+        try { await cargar(); } catch (e) { console.error(e); relectura = ' · no se pudo releer el panel: ' + e.message; }
+        const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' });
+        const partes = [Forzar.bcra(bcra), Forzar.pizarra(piz), Forzar.bonos(bon)];
+        estado.innerHTML = `${esc('Actualizado ' + hora + ' · ')}${partes.map(p => p.includes('✗') ? `<span class="error">${esc(p)}</span>` : esc(p)).join(' · ')}${relectura ? `<span class="error">${esc(relectura)}</span>` : ''}`;
+    } finally {
+        btn.disabled = false;
+        btn.classList.remove('girando');
+    }
+}
+document.getElementById('btn-forzar').addEventListener('click', forzarActualizacion);
+esAdmin().then(ok => { if (ok) document.getElementById('btn-forzar').hidden = false; });
 // El botón se habilita cuando terminó la carga, salga bien o mal: antes, la imagen saldría con «Cargando…».
 cargar()
     .catch(err => { console.error(err); errorGranos('Error al cargar el panel: ' + err.message); })
