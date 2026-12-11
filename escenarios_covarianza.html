@@ -51,13 +51,10 @@ svg text{font-family:inherit;fill:var(--text-secondary)}
 .vistas .btn{padding:9px 14px;font-size:13px}
 .v3d{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}
 @media (max-width:980px){.v3d{grid-template-columns:1fr}}
+#lado3d .presets{margin-top:0}
+#lado3d .leg{margin:10px 0 0}
 #iso svg{touch-action:none;user-select:none;-webkit-user-select:none}
 .iso-cell{cursor:ns-resize}
-.lado label{display:block;font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px}
-.lado select{width:100%;background:var(--surface-2);color:var(--text-primary);border:1px solid var(--borde);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;margin-bottom:12px}
-.lado .rg{display:grid;grid-template-columns:1fr 52px;gap:8px;align-items:center;margin-bottom:12px}
-.lado .rg input{width:100%;accent-color:#d4a017}
-.lado .rg output{text-align:right;font-weight:700;color:#f0ca60;font-variant-numeric:tabular-nums}
 #tip{position:fixed;pointer-events:none;background:#081a2b;border:1px solid rgba(255,255,255,.16);color:var(--text-primary);font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.4);z-index:50;display:none;max-width:280px}
 #tip b{font-weight:700}
 #tip .m{color:var(--text-secondary)}
@@ -121,22 +118,16 @@ tr.stat td{color:#f0ca60;font-weight:600}
   <!-- VISTA 3D -->
   <div class="card" id="vista3d" hidden>
     <h2><span class="paso">PASOS 2 + 3</span>La matriz que mueve el escenario</h2>
-    <p class="hint">Cada celda del plano es un par de variables (fila × columna) con su covarianza. Pasá el cursor para marcar una celda; hacé clic en una fila para elegir la variable que movés: sus celdas se marcan con la covarianza. Después <b>arrastrá hacia arriba o abajo</b>: la celda elegida es el supuesto y cada celda de su fila sube o baja lo esperable para esa columna, β = cov/var × supuesto.</p>
+    <p class="hint">Cada celda del plano es un par de variables (fila × columna) con su covarianza. Armá el escenario con el selector (el mismo del paso 3) o directamente en la matriz: clic en una fila la fija, y <b>arrastrar hacia arriba o abajo</b> cambia su supuesto. Se pueden fijar varias filas a la vez: cada una levanta su aporte en cada columna.</p>
     <div class="v3d">
       <div id="iso"></div>
-      <div class="lado">
-        <label for="sel3d">Variable que movés</label>
-        <select id="sel3d"></select>
-        <label for="rg3d">Supuesto</label>
-        <div class="rg"><input type="range" id="rg3d" min="-50" max="50" step="1"><output id="out3d"></output></div>
-        <p class="aviso" id="aviso3d"></p>
-        <div id="bars3d"></div>
+      <div class="lado" id="lado3d">
         <div class="leg">
-          <span><i class="sq" style="background:var(--acento)"></i>Supuesto</span>
+          <span><i class="sq" style="background:var(--acento)"></i>Columna fijada (supuesto)</span>
           <span><i class="sq" style="background:var(--pos)"></i>Sube</span>
           <span><i class="sq" style="background:var(--neg)"></i>Baja</span>
-          <span><i style="background:#dce8f5"></i>±1σ con escenario</span>
         </div>
+        <p class="formula" style="margin-top:10px">Cada fila fijada aporta a cada columna <code>cov(fila, columna) · w</code>, con <code>w = Σ<sub>KK</sub>⁻¹ · supuestos</code>. La fila de adelante, <b>Σ esperable</b>, suma la columna: es lo mismo que calcula el paso 3. Con una sola fila fijada, el aporte es β × supuesto. Con varias, los aportes de una misma columna pueden tener signos distintos (se compensan): lo que cuenta es la suma. Las columnas van al 50% de transparencia para ver las que quedan detrás; un borde punteado blanco indica que la columna se sale de escala (el valor exacto, al pasar el cursor).</p>
       </div>
     </div>
   </div>
@@ -444,13 +435,13 @@ function renderCtls(){
 }
 function calcular(){
   var K=[],O=[];for(var i=0;i<N;i++)(fijo[i]?K:O).push(i);
-  esperado=new Array(N).fill(0);sdCond=SD.slice();
+  esperado=new Array(N).fill(0);sdCond=SD.slice();peso=new Array(N).fill(0);
   if(!K.length)return {K:K,O:O,ok:true};
   var Skk=K.map(function(a){return K.map(function(b){return COV[a][b];});}),inv=inversa(Skk);
   if(!inv)return {K:K,O:O,ok:false};
   var s=K.map(function(k){return valFijo[k];});
   var w=inv.map(function(r){return r.reduce(function(acc,x,j){return acc+x*s[j];},0);}); // Σkk⁻¹ s
-  K.forEach(function(k){esperado[k]=valFijo[k];sdCond[k]=0;});
+  K.forEach(function(k,j){esperado[k]=valFijo[k];sdCond[k]=0;peso[k]=w[j];});
   O.forEach(function(o){
     esperado[o]=K.reduce(function(acc,k,j){return acc+COV[o][k]*w[j];},0);
     var q=0;K.forEach(function(a,x){K.forEach(function(b,y){q+=COV[o][a]*inv[x][y]*COV[b][o];});});
@@ -466,7 +457,7 @@ function actualizarEscenario(){
     c.out.textContent=pct(esperado[i],fijo[i]?0:1);c.out.className=fijo[i]?'':'calc';
   });
   document.querySelectorAll('#small .panel').forEach(function(p,i){p.classList.toggle('fijo',fijo[i]);});
-  renderBars(res,'bars');renderBars(res,'bars3d');renderFormula(res);render3d();
+  renderBars(res,'bars');renderFormula(res);render3d();
 }
 function renderBars(res,id){
   var cont=document.getElementById(id);if(!cont||!cont.offsetParent&&cont.clientWidth===0&&id!=='bars')return;cont.innerHTML='';
@@ -532,18 +523,20 @@ function renderFormula(res){
 
 
 /* ================= VISTA 3D: MATRIZ ISOMÉTRICA (pasos 2 + 3) ================= */
-// La fila de la variable elegida se "levanta": la celda (i,i) es el supuesto que
-// arrastrás; cada celda (i,j) sube o baja lo esperable para j = β·supuesto, β = cov/var.
-var sel3d=0, hov3d=null, drag3d=null, vista='pasos';
-var ISO={A:40, PX:2.2};               // medio ancho de celda; px por cada 1% de altura
+// Descomposición exacta del escenario: con w = Σ_KK⁻¹·s, cada fila fijada k
+// aporta cov(k,j)·w_k a cada columna j. La suma de la columna j es lo esperable
+// para j (y da el supuesto si j está fijada). Con una sola fila, el aporte es β·s.
+var hov3d=null, drag3d=null, vista='pasos', peso=new Array(N).fill(0);
+var ISO={A:38, PX:2.2, RT:8.45};      // medio ancho de celda; px por 1%; fila de totales
 ISO.B=ISO.A*Math.tan(Math.PI/6);
-ISO.HMAX=175; ISO.ML=96; ISO.MT=30;
+ISO.HMAX=170; ISO.ML=96; ISO.MT=30;
 ISO.OY=ISO.MT+8*ISO.B+ISO.HMAX;
-ISO.W=ISO.ML+16*ISO.A+24; ISO.H=ISO.OY+8*ISO.B+ISO.HMAX+10;
+ISO.W=ISO.ML+(8+ISO.RT+1)*ISO.A+24; ISO.H=ISO.OY+(ISO.RT+1)*ISO.B+ISO.HMAX+10;
 function isoP(r,c,h){return [ISO.ML+(c+r)*ISO.A, ISO.OY+(r-c)*ISO.B-(h||0)];}
 function poly(par,pts,at){return el('polygon',Object.assign({points:pts.map(function(p){return p[0].toFixed(1)+','+p[1].toFixed(1);}).join(' ')},at),par);}
 function sombra(hex,f){var n=[1,3,5].map(function(k){return Math.round(parseInt(hex.substr(k,2),16)*f);});return 'rgb('+n.join(',')+')';}
-var svg3d, escena3d;
+function aporte(k,j){return fijo[k]?COV[k][j]*peso[k]:0;}
+var svg3d, escena3d, ctlHogar;
 function init3d(){
   var cont=document.getElementById('iso');
   svg3d=el('svg',{viewBox:'0 0 '+ISO.W+' '+ISO.H,role:'img','aria-label':'Matriz de covarianzas en vista isométrica'},cont);
@@ -551,95 +544,107 @@ function init3d(){
   svg3d.addEventListener('pointerdown',function(ev){
     var t=ev.target.closest&&ev.target.closest('[data-r]');if(!t)return;
     var r=+t.dataset.r;ev.preventDefault();
-    if(r!==sel3d||!fijo[r]||fijo.filter(Boolean).length>1)elegir3d(r,0);
-    drag3d={y:svgPt(svg3d,ev).y,s0:valFijo[sel3d],movio:false};
+    if(!fijo[r]){valFijo[r]=Math.round(esperado[r]*100)/100;fijo[r]=true;actualizarEscenario();}
+    drag3d={r:r,y:svgPt(svg3d,ev).y,s0:valFijo[r]};
     svg3d.setPointerCapture(ev.pointerId);hideTip();
   });
   svg3d.addEventListener('pointermove',function(ev){
-    if(drag3d){var dy=drag3d.y-svgPt(svg3d,ev).y;if(Math.abs(dy)>2)drag3d.movio=true;
+    if(drag3d){var dy=drag3d.y-svgPt(svg3d,ev).y;
       var s=Math.round(Math.max(-50,Math.min(50,drag3d.s0*100+dy/ISO.PX)))/100;
-      if(s!==valFijo[sel3d]){valFijo[sel3d]=s;actualizarEscenario();}return;}
-    var t=ev.target.closest&&ev.target.closest('[data-r]');
-    var k=t?t.dataset.r+','+t.dataset.c:null;
+      if(s!==valFijo[drag3d.r]){valFijo[drag3d.r]=s;actualizarEscenario();}return;}
+    var t=ev.target.closest&&ev.target.closest('[data-r],[data-t]');
+    var k=t?(t.dataset.r!=null?t.dataset.r+','+t.dataset.c:'T'+t.dataset.t):null;
     if(k!==hov3d){hov3d=k;render3d();}
-    if(t)tip3d(+t.dataset.r,+t.dataset.c,ev);else hideTip();
+    if(t)tip3d(t,ev);else hideTip();
   });
   function fin(){drag3d=null;}
   svg3d.addEventListener('pointerup',fin);svg3d.addEventListener('pointercancel',fin);
   svg3d.addEventListener('pointerleave',function(){if(!drag3d){hov3d=null;render3d();hideTip();}});
-  var selv=document.getElementById('sel3d');
-  VARS.forEach(function(v,i){var o=document.createElement('option');o.value=i;o.textContent=v.nom;selv.appendChild(o);});
-  selv.onchange=function(){elegir3d(+selv.value,0);};
-  document.getElementById('rg3d').oninput=function(e){if(!fijo[sel3d])elegir3d(sel3d,0);valFijo[sel3d]=+e.target.value/100;actualizarEscenario();};
+  // el selector de escenarios es uno solo: se muda entre las dos vistas
+  var pr=document.getElementById('presets'),ct=document.getElementById('ctls');
+  ctlHogar={pr:[pr.parentNode,pr.nextSibling],ct:[ct.parentNode,ct.nextSibling]};
 }
-function elegir3d(i,s){sel3d=i;for(var k=0;k<N;k++){fijo[k]=k===i;valFijo[k]=k===i?s:0;}actualizarEscenario();}
-function tip3d(r,c,ev){
-  var h='<b>'+VARS[r].nom+' × '+VARS[c].nom+'</b><br>';
-  h+=(r===c?'Varianza: <b>'+fmt(COV[r][r]*1e4,0)+' %²</b> (σ '+fmt(SD[r]*100,1)+'%)':'Covarianza: <b>'+fmt(COV[r][c]*1e4,0)+' %²</b> · ρ '+fmt(CORR[r][c],2))+'<br>';
-  if(r===sel3d&&fijo[r]){
-    if(r===c)h+='Supuesto: <b>'+pct(valFijo[r],0)+'</b><br><span class="m">Arrastrá hacia arriba o abajo</span>';
-    else h+='β = '+fmt(COV[r][c]*1e4,0)+' / '+fmt(COV[r][r]*1e4,0)+' = '+fmt(COV[r][c]/COV[r][r],2)+'<br>Esperable para '+VARS[c].corto+': <b>'+pct(esperado[c],1)+'</b>';
-  }else h+='<span class="m">Clic o arrastre: mover '+VARS[r].nom.toLowerCase()+'</span>';
+function moverSelector(a3d){
+  var pr=document.getElementById('presets'),ct=document.getElementById('ctls'),lado=document.getElementById('lado3d');
+  if(a3d){lado.insertBefore(ct,lado.firstChild);lado.insertBefore(pr,lado.firstChild);}
+  else{ctlHogar.pr[0].insertBefore(pr,ctlHogar.pr[1]);ctlHogar.ct[0].insertBefore(ct,ctlHogar.ct[1]);}
+}
+function tip3d(t,ev){
+  var h;
+  if(t.dataset.t!=null){var c=+t.dataset.t;
+    h='<b>Σ esperable · '+VARS[c].nom+'</b><br>'+(fijo[c]?'Supuesto: <b>'+pct(esperado[c],0)+'</b>':'Esperable: <b>'+pct(esperado[c],1)+'</b><br><span class="m">±1σ con escenario '+fmt(sdCond[c]*100,1)+'% (sin escenario '+fmt(SD[c]*100,1)+'%)</span>');
+    var ap=VARS.map(function(_,k){return fijo[k]?VARS[k].corto+' '+pct(aporte(k,c),1):null;}).filter(Boolean);
+    if(ap.length)h+='<br><span class="m">Suma de aportes: '+ap.join(' + ')+'</span>';
+    return showTip(h,ev);}
+  var r=+t.dataset.r,c2=+t.dataset.c;
+  h='<b>'+VARS[r].nom+' × '+VARS[c2].nom+'</b><br>';
+  h+=(r===c2?'Varianza: <b>'+fmt(COV[r][r]*1e4,0)+' %²</b> (σ '+fmt(SD[r]*100,1)+'%)':'Covarianza: <b>'+fmt(COV[r][c2]*1e4,0)+' %²</b> · ρ '+fmt(CORR[r][c2],2))+'<br>';
+  if(fijo[r])h+='Aporte de '+VARS[r].corto+' a '+VARS[c2].corto+': <b>'+pct(aporte(r,c2),1)+'</b><br><span class="m">Supuesto '+VARS[r].corto+' '+pct(valFijo[r],0)+' · arrastrá para cambiarlo</span>';
+  else h+='<span class="m">Clic o arrastre: fijar '+VARS[r].nom.toLowerCase()+'</span>';
   showTip(h,ev);
 }
 function render3d(){
   if(!escena3d)return;
   var g=escena3d;while(g.firstChild)g.removeChild(g.firstChild);
-  var unico=fijo[sel3d]&&fijo.filter(Boolean).length===1;
-  var alt=function(c){return unico?esperado[c]*100*ISO.PX:0;};
-  var hv=hov3d?hov3d.split(',').map(Number):null;
-  function caja(par,r,c,h,col,at){
-    // h>0 sube desde el plano; h<0 baja. Caras visibles: frente-izq (c) y frente-der (r+1)
+  var lim=ISO.HMAX-8;
+  var alto=function(v){return Math.max(-lim,Math.min(lim,v*100*ISO.PX));};
+  var hv=hov3d;
+  function colDe(c,v){return fijo[c]?'#d4a017':(v>=0?'#2ab88a':'#eb6263');}
+  function caja(r,c,h,col,at){
     var top=h>0?h:0, bot=h>0?0:h;
     var a=isoP(r,c),b=isoP(r+1,c),d=isoP(r+1,c+1),e=isoP(r,c+1);
     var up=function(p,z){return [p[0],p[1]-z];};
-    var gg=el('g',Object.assign({'data-r':r,'data-c':c,class:'iso-cell'},at||{}),par);
-    poly(gg,[up(a,top),up(b,top),up(b,bot),up(a,bot)],{fill:sombra(col,.78)});
-    poly(gg,[up(b,top),up(d,top),up(d,bot),up(b,bot)],{fill:sombra(col,.6)});
-    poly(gg,[up(a,top),up(e,top),up(d,top),up(b,top)],{fill:sombra(col,1),stroke:'rgba(13,32,53,.55)','stroke-width':1});
-    return gg;
+    var gg=el('g',Object.assign({class:'iso-cell',opacity:0.5},at),g);
+    poly(gg,[up(a,top),up(b,top),up(b,bot),up(a,bot)],{fill:sombra(col,.8)});
+    poly(gg,[up(b,top),up(d,top),up(d,bot),up(b,bot)],{fill:sombra(col,.62)});
+    poly(gg,[up(a,top),up(e,top),up(d,top),up(b,top)],{fill:col});
+    // aristas a opacidad plena: las columnas se leen aunque se superpongan
+    var ar=el('g',{fill:'none',stroke:col,'stroke-width':1.2,'pointer-events':'none'},g);
+    poly(ar,[up(a,top),up(e,top),up(d,top),up(b,top)],{});
+    el('line',{x1:b[0],x2:b[0],y1:b[1]-top,y2:b[1]-bot},ar);
+    el('line',{x1:a[0],x2:a[0],y1:a[1]-top,y2:a[1]-bot},ar);el('line',{x1:d[0],x2:d[0],y1:d[1]-top,y2:d[1]-bot},ar);
+    if(Math.abs(h)>=lim-0.5)poly(ar,[up(a,top),up(e,top),up(d,top),up(b,top)],{stroke:'#ffffff','stroke-dasharray':'3 2'});
   }
-  function colDe(r,c){var v=esperado[c];return r===c?'#d4a017':(v>=0?'#2ab88a':'#eb6263');}
-  function etiqueta(r,c,h){
-    var v=esperado[c];if(Math.abs(h)<1&&r!==c)return;
-    var p=isoP(r+0.5,c+0.5,h>0?h:0);
-    var y=h>0?p[1]-8:isoP(r+1,c+0.5)[1]-h+15;
-    var t=txt(g,p[0],y,(r===c?'':'')+pct(v,0),{'text-anchor':'middle','font-size':12,'font-weight':700,'paint-order':'stroke',stroke:'#0d2035','stroke-width':3.5,'stroke-linejoin':'round'});
-    t.style.fill=r===c?'#f0ca60':'var(--text-primary)';
-  }
-  var orden=[];for(var r=0;r<N;r++)for(var c=0;c<N;c++)orden.push([r,c]);
-  orden.sort(function(p,q){return (p[0]-p[1])-(q[0]-q[1])||p[0]-q[0];});
-  // rótulos de filas y columnas
+  // celdas a dibujar: filas fijadas (aportes) + fila de totales
+  var cajas=[];
+  for(var r=0;r<N;r++)if(fijo[r])for(var c=0;c<N;c++){var v=aporte(r,c),h=alto(v);if(Math.abs(h)>=0.5)cajas.push({r:r,c:c,h:h,col:colDe(c,v),at:{'data-r':r,'data-c':c}});}
+  for(var c3=0;c3<N;c3++){var v3=esperado[c3],h3=alto(v3);if(Math.abs(h3)>=0.5)cajas.push({r:ISO.RT,c:c3,h:h3,col:colDe(c3,v3),at:{'data-t':c3},tot:true});}
+  cajas.sort(function(p,q){return (p.r-p.c)-(q.r-q.c)||p.r-q.r;});
+  // rótulos de filas y columnas (debajo de todo)
   VARS.forEach(function(v,i){
     var pr=isoP(i+0.5,0),pc=isoP(0,i+0.5);
-    var a=txt(g,pr[0]-18,pr[1]+11,v.corto,{'text-anchor':'end','font-size':11.5,'font-weight':i===sel3d?700:500});
-    a.style.fill=i===sel3d?'#f0ca60':'var(--text-secondary)';
+    var a=txt(g,pr[0]-18,pr[1]+11,v.corto,{'text-anchor':'end','font-size':11.5,'font-weight':fijo[i]?700:500});
+    a.style.fill=fijo[i]?'#f0ca60':'var(--text-secondary)';
     var b=txt(g,pc[0]-10,pc[1]-8,v.corto,{'text-anchor':'end','font-size':11.5});b.style.fill='var(--text-secondary)';
   });
-  var p0=isoP(8.6,0),p1=isoP(0,8.4);
+  var pt=isoP(ISO.RT+0.5,0);var tt=txt(g,pt[0]-18,pt[1]+11,'Σ esperable',{'text-anchor':'end','font-size':11.5,'font-weight':700});tt.style.fill='var(--text-primary)';
+  var p0=isoP(ISO.RT+1.2,0),p1=isoP(0,8.4);
   txt(g,p0[0]-8,p0[1]+14,'fila: la que movés ↘',{'text-anchor':'end','font-size':10.5});
   txt(g,p1[0]-6,p1[1]-8,'columna: la que responde ↗',{'text-anchor':'end','font-size':10.5});
-  // 1) columnas que bajan (debajo del plano)
-  if(unico)orden.forEach(function(p){if(p[0]===sel3d&&alt(p[1])<0)caja(g,p[0],p[1],alt(p[1]),colDe(p[0],p[1]));});
-  // 2) plano semitransparente
-  orden.forEach(function(p){var r=p[0],c=p[1];
-    var enFila=r===sel3d, espejo=c===sel3d&&r!==sel3d, hov=hv&&hv[0]===r&&hv[1]===c;
-    var fill=hov?'rgba(220,232,245,.22)':enFila?'rgba(212,160,23,.10)':espejo?'rgba(255,255,255,.07)':'rgba(26,51,73,.62)';
-    var gg=el('g',{'data-r':r,'data-c':c,class:'iso-cell'},g);
-    poly(gg,[isoP(r,c),isoP(r+1,c),isoP(r+1,c+1),isoP(r,c+1)],{fill:fill,stroke:hov?'#dce8f5':'rgba(127,168,196,.35)','stroke-width':hov?1.6:1});
-    if(enFila||espejo)poly(gg,[isoP(r+.08,c+.08),isoP(r+.92,c+.08),isoP(r+.92,c+.92),isoP(r+.08,c+.92)],
-      {fill:'none',stroke:r===c?'#f0ca60':enFila?'rgba(240,202,96,.75)':'rgba(220,232,245,.3)','stroke-width':r===c?2.4:1.4,'stroke-dasharray':r===c?'none':'5 3'});
-    if(enFila&&Math.abs(alt(c))<1){var m=isoP(r+.5,c+.5);
-      var t=txt(gg,m[0],m[1]+4,fmt(COV[r][c]*1e4,0),{'text-anchor':'middle','font-size':11,'font-weight':700});t.style.fill='var(--text-primary)';}
-  });
-  // 3) columnas que suben
-  if(unico)orden.forEach(function(p){if(p[0]===sel3d&&alt(p[1])>0)caja(g,p[0],p[1],alt(p[1]),colDe(p[0],p[1]));});
-  if(unico)for(var c2=0;c2<N;c2++)etiqueta(sel3d,c2,alt(c2));
-  // panel lateral
-  document.getElementById('sel3d').value=sel3d;
-  var rg=document.getElementById('rg3d');rg.value=Math.round((fijo[sel3d]?valFijo[sel3d]:0)*100);
-  document.getElementById('out3d').textContent=pct(fijo[sel3d]?valFijo[sel3d]:0,0);
-  document.getElementById('aviso3d').textContent=unico?'':'El paso 3 tiene '+fijo.filter(Boolean).length+' variables fijadas. Elegí una variable (clic en una fila) para verla acá.';
+  // 1) cajas que bajan
+  cajas.forEach(function(k){if(k.h<0)caja(k.r,k.c,k.h,k.col,k.at);});
+  // 2) plano: matriz 8x8 + fila de totales
+  function celda(r,c,at,fill,hov,extra){
+    var gg=el('g',Object.assign({class:'iso-cell'},at),g);
+    poly(gg,[isoP(r,c),isoP(r+1,c),isoP(r+1,c+1),isoP(r,c+1)],{fill:hov?'rgba(220,232,245,.22)':fill,stroke:hov?'#dce8f5':'rgba(127,168,196,.35)','stroke-width':hov?1.6:1});
+    if(extra)extra(gg);return gg;
+  }
+  for(r=0;r<N;r++)for(var c4=0;c4<N;c4++)(function(r,c){
+    var hov=hv===r+','+c;
+    celda(r,c,{'data-r':r,'data-c':c},fijo[r]?'rgba(212,160,23,.10)':fijo[c]?'rgba(255,255,255,.05)':'rgba(26,51,73,.62)',hov,function(gg){
+      if(!fijo[r])return;
+      poly(gg,[isoP(r+.08,c+.08),isoP(r+.92,c+.08),isoP(r+.92,c+.92),isoP(r+.08,c+.92)],{fill:'none',stroke:r===c?'#f0ca60':'rgba(240,202,96,.75)','stroke-width':r===c?2.2:1.3,'stroke-dasharray':r===c?'none':'5 3'});
+      if(Math.abs(alto(aporte(r,c)))<0.5){var m=isoP(r+.5,c+.5);var t=txt(gg,m[0],m[1]+4,fmt(COV[r][c]*1e4,0),{'text-anchor':'middle','font-size':11,'font-weight':700});t.style.fill='var(--text-primary)';}
+    });
+  })(r,c4);
+  for(var c5=0;c5<N;c5++)celda(ISO.RT,c5,{'data-t':c5},'rgba(220,232,245,.06)',hv==='T'+c5);
+  // 3) cajas que suben
+  cajas.forEach(function(k){if(k.h>0)caja(k.r,k.c,k.h,k.col,k.at);});
+  // 4) valores: solo la fila de totales (el resultado del escenario)
+  for(var c6=0;c6<N;c6++){var v6=esperado[c6],h6=alto(v6);if(!fijo.some(Boolean))break;
+    var m6=isoP(ISO.RT+0.5,c6+0.5,h6>0?h6:0),y6=h6>0?m6[1]-8:isoP(ISO.RT+1,c6+0.5)[1]-h6+15;
+    var t6=txt(g,m6[0],y6,pct(v6,0),{'text-anchor':'middle','font-size':12,'font-weight':700,'paint-order':'stroke',stroke:'#0d2035','stroke-width':3.5,'stroke-linejoin':'round','pointer-events':'none'});
+    t6.style.fill=fijo[c6]?'#f0ca60':'var(--text-primary)';}
 }
 
 /* ================= TABLA ================= */
@@ -653,7 +658,7 @@ function renderTabla(){
 }
 
 /* ================= ARRANQUE ================= */
-var rzT;addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){var r=calcular();renderBars(r,'bars');renderBars(r,'bars3d');},150);});
+var rzT;addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){renderBars(calcular(),'bars');},150);});
 function todo(){simular();renderSmall();renderHeat();renderScatter();actualizarEscenario();renderTabla();}
 document.querySelectorAll('[data-modo]').forEach(function(b){b.onclick=function(){modoHeat=b.dataset.modo;
   document.querySelectorAll('[data-modo]').forEach(function(x){x.classList.toggle('on',x===b);});renderHeat();};});
@@ -662,8 +667,7 @@ fijo[0]=true;valFijo[0]=-0.20;   // escenario inicial: baja de la soja
 document.querySelectorAll('[data-vista]').forEach(function(b){b.onclick=function(){vista=b.dataset.vista;
   document.querySelectorAll('[data-vista]').forEach(function(x){x.classList.toggle('on',x===b);});
   document.getElementById('vista3d').hidden=vista!=='3d';document.getElementById('vistaPasos').hidden=vista==='3d';
-  if(vista==='3d'){var k=fijo.indexOf(true);if(k>=0)sel3d=k;}
-  actualizarEscenario();};});
+  moverSelector(vista==='3d');actualizarEscenario();};});
 renderCtls();init3d();todo();
 })();
 </script>
