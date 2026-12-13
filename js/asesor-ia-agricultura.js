@@ -370,9 +370,8 @@
     const typing = addMsg('ia', '<span class="asesor-typing"><span></span><span></span><span></span></span>');
 
     try {
-      const resp = await fetch(FN_URL, {
+      const resp = await ctxFetchAgente(FN_URL, {
         method: 'POST',
-        headers: await ctxAuthHeaders(),
         body: JSON.stringify({
           panel: 'agricultura',
           mensaje,
@@ -381,6 +380,11 @@
         }),
       });
       const data = await resp.json();
+      if (resp.status === 401) {
+        if (typing) typing.innerHTML = esc(CTX_MSG_SESION_CAIDA);
+        historial.pop();
+        return;
+      }
       if (!resp.ok || data.error) {
         if (typing) typing.innerHTML = 'Hubo un problema al generar el análisis. ' +
           (data.error ? esc(data.error) : '') + ' Probá de nuevo en un momento.';

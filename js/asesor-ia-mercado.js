@@ -167,9 +167,8 @@
     mensajesApi.push({ role: 'user', content: mensajeConCtx });
 
     try {
-      const resp = await fetch(FN_URL, {
+      const resp = await ctxFetchAgente(FN_URL, {
         method: 'POST',
-        headers: await ctxAuthHeaders(),
         body: JSON.stringify({
           dominio: 'mercado',
           messages: mensajesApi,
@@ -177,6 +176,11 @@
         }),
       });
       const data = await resp.json();
+      if (resp.status === 401) {
+        if (typing) typing.innerHTML = esc(CTX_MSG_SESION_CAIDA);
+        historialMercado.pop();
+        return;
+      }
       if (!resp.ok || data.error) {
         if (typing) typing.innerHTML = 'Hubo un problema al generar el análisis. ' +
           (data.error ? esc(data.error) : '') + ' Probá de nuevo en un momento.';
@@ -215,9 +219,8 @@
   async function cargarMemoriaMercado() {
     try {
       if (typeof currentCliente === 'undefined' || !currentCliente?.id) return;
-      const resp = await fetch(FN_URL, {
+      const resp = await ctxFetchAgente(FN_URL, {
         method: 'POST',
-        headers: await ctxAuthHeaders(),
         body: JSON.stringify({
           dominio: 'leer_memoria',
           panel: 'mercado',
@@ -294,9 +297,8 @@
     _insightsMercadoCargados = true;
 
     try {
-      const res = await fetch(FN_URL, {
+      const res = await ctxFetchAgente(FN_URL, {
         method: 'POST',
-        headers: await ctxAuthHeaders(),
         body: JSON.stringify({ dominio: 'insights_mercado' }),
       });
       const data = await res.json().catch(() => ({}));
@@ -308,7 +310,8 @@
         // devolvía 400/502, y el productor leía que el mercado no tenía novedades.
         let msg = 'Sin insights disponibles por el momento.', subTxt = 'Sin datos frescos de las fuentes de mercado';
         if (res.status === 401 || data?.code === 'NO_AUTH') {
-          msg = 'Iniciá sesión para ver los insights.'; subTxt = 'Sesión requerida';
+          msg = CTX_MSG_SESION_CAIDA; subTxt = 'Sesión cerrada';
+          _insightsMercadoCargados = false; // reintentar al volver a abrir el panel
         } else if (res.status === 502 || data?.error === 'ia_no_disponible') {
           msg = 'El generador de insights (IA) no está disponible en este momento. Las señales de la izquierda se calculan sin IA y siguen al día.';
           subTxt = 'IA no disponible · señales vigentes';
