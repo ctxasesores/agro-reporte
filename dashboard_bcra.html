@@ -29,6 +29,13 @@
       «Descargar PNG» guarda todo el panel como imagen, tal como se ve (grano
       elegido y ancho de pantalla), con una línea de fuente y fecha al pie. La
       librería (js/html-to-image.min.js, copia local) se baja recién al primer clic.
+      Riesgo país y TAMAR: gráfico de serie temporal con las dos en un mismo
+      eje, en base 100 (el primer día del período con dato de las dos vale 100).
+      Muestra cuánto subió o bajó cada una; los niveles (pb y %) van en los
+      recuadros y en el cursor. El riesgo país es el EMBI de J.P. Morgan que
+      publica ArgentinaDatos con datos de Ámbito (Edge Function
+      actualizar-riesgo-pais); la TAMAR, la de bancos privados del BCRA. Las dos
+      salen de bcra_observaciones, filtradas por el rango plausible de la serie.
       Qué NO hace: no recomienda instrumentos, no interpola ni arrastra precios
       de otra rueda (un dato que falta queda como hueco en la curva). La
       variación del mes de los bonos es de precio; la curva de rendimientos sí
@@ -82,6 +89,7 @@
     .btn-png svg { width: 14px; height: 14px; flex: none; }
     .png-estado { font-size: 12px; color: var(--muted); }
     .solo-png, .btn-png .png-marca { display: none; }
+    footer a { color: var(--oro-l); }
     body.capturando .solo-png { display: block; }
     /* Mientras se arma la imagen, el botón se vuelve la marca: ocupa el mismo
        alto, así la imagen no queda con un hueco ni la página salta. */
@@ -103,6 +111,36 @@
     .stat-v { margin-top: 3px; font-size: 17px; font-weight: 500; letter-spacing: -.3px; color: #fff; font-variant-numeric: tabular-nums; }
     .stat-u { margin-left: 5px; font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--tenue); }
     @media (max-width: 560px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+    /* Riesgo país y TAMAR */
+    .rp-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 10px; }
+    .rp-rangos { display: flex; flex-wrap: wrap; gap: 6px; }
+    .rp-rango { min-height: 36px; min-width: 52px; padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03); color: var(--texto); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .rp-rango[aria-pressed="true"] { border-color: rgba(212,160,23,.65); background: rgba(212,160,23,.14); color: var(--oro-l); }
+    .rp-rango:focus-visible { outline: 2px solid var(--oro-l); outline-offset: 2px; }
+    .rp-base { font-size: 12px; color: var(--muted); }
+    .rp-cifras { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .rp-cifra { flex: 1 1 230px; min-width: 0; padding: 9px 12px; border-radius: 12px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.06); }
+    .rp-k { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; font-size: 12px; color: var(--muted); }
+    .rp-k b { color: var(--texto); font-weight: 600; }
+    .rp-linea { display: inline-block; width: 16px; height: 0; border-top: 2px solid; border-radius: 2px; }
+    .rp-v { margin-top: 2px; font-size: 22px; font-weight: 500; letter-spacing: -.3px; color: #fff; font-variant-numeric: tabular-nums; }
+    .rp-v small { margin-left: 5px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--tenue); }
+    .rp-var { margin-top: 2px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .rp-graf { position: relative; margin-top: 8px; touch-action: pan-y; border-radius: 8px; }
+    .rp-graf:focus-visible { outline: 2px solid var(--oro-l); outline-offset: 3px; }
+    .rp-svg { display: block; width: 100%; height: auto; }
+    .rp-tip { position: absolute; top: 6px; left: 0; z-index: 2; pointer-events: none; min-width: 172px; padding: 8px 10px; border-radius: 10px; background: #0b1b2c; border: 1px solid rgba(255,255,255,.14); box-shadow: 0 6px 18px rgba(0,0,0,.35); font-size: 12px; line-height: 1.35; color: var(--texto); }
+    .rp-tip[hidden] { display: none; }
+    .rp-tip-f { margin-bottom: 4px; font-size: 11px; color: var(--tenue); }
+    .rp-tip-fila { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .rp-tip-fila b { color: #fff; font-variant-numeric: tabular-nums; }
+    .rp-tip-fila span { color: var(--muted); }
+    .rp-nota { margin-top: 6px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+    .rp-tabla { margin-top: 6px; }
+    .rp-tabla summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+    .rp-tabla th span { margin-left: 4px; font-weight: 400; color: var(--tenue); }
+    #rp.vacio .rp-cuerpo { display: none; }
 
     /* Granos */
     .sep { margin-top: 6px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 4px; }
@@ -217,7 +255,7 @@
         <div class="hero-meta">
             <div class="meta"><div class="meta-k">Último dato</div><div class="meta-v" id="meta-ultimo">—</div></div>
             <div class="meta"><div class="meta-k">Mes desde</div><div class="meta-v" id="meta-contra">—</div></div>
-            <div class="meta"><div class="meta-k">Fuentes</div><div class="meta-v">BCRA · CAC · BYMA</div></div>
+            <div class="meta"><div class="meta-k">Fuentes</div><div class="meta-v">BCRA · CAC · BYMA · ArgentinaDatos</div></div>
         </div>
     </header>
 
@@ -236,6 +274,23 @@
                 <div class="grupo-head"><h3>Coeficientes</h3><span id="coef-sub"></span></div>
                 <div class="stats" id="coef-stats"></div>
             </div>
+        </div>
+    </section>
+
+    <section class="card vacio" id="rp" aria-labelledby="rp-titulo">
+        <div class="card-head"><h2 id="rp-titulo">Riesgo país y TAMAR</h2><span class="muted" id="rp-estado">Cargando series…</span></div>
+        <div class="rp-cuerpo">
+            <div class="rp-barra">
+                <div class="rp-rangos" role="group" aria-label="Período del gráfico" id="rp-rangos"></div>
+                <span class="rp-base" id="rp-base"></span>
+            </div>
+            <div class="rp-cifras" id="rp-cifras"></div>
+            <div class="rp-graf" id="rp-graf" tabindex="0" aria-describedby="rp-ayuda">
+                <div id="rp-svg"></div>
+                <div class="rp-tip no-png" id="rp-tip" role="status" aria-live="polite" hidden></div>
+            </div>
+            <p class="rp-nota" id="rp-ayuda">Las dos líneas en base 100: cada una muestra cuánto subió o bajó desde el primer día del período en que hay dato de las dos. Un riesgo país en 94 está un 6% más bajo que ese día. No compara niveles: los puntos básicos del riesgo país y el porcentaje de la TAMAR no se miden en la misma unidad. Con el mouse, el dedo o las flechas del teclado se ve el valor de cada día.</p>
+            <details class="rp-tabla no-png"><summary>Ver los datos del gráfico</summary><div class="tabla-scroll" id="rp-tabla"></div></details>
         </div>
     </section>
 
@@ -271,6 +326,7 @@
 
     <footer>
         <p>Macro: BCRA; MEP, CCL y blue, DolarApi (venta). Brecha MEP = MEP ÷ mayorista A3500 − 1.</p>
+        <p>Riesgo país: índice EMBI de J.P. Morgan (diferencial, en puntos básicos, de los bonos argentinos en dólares sobre los del Tesoro de EE.UU.), con datos de Ámbito vía <a href="https://argentinadatos.com" target="_blank" rel="noopener">ArgentinaDatos</a>. TAMAR: tasa mayorista de bancos privados del BCRA, en % nominal anual.</p>
         <p>Pizarra: Cámara Arbitral de Cereales de Rosario, precio orientativo de mercadería disponible con pago contado; (E) = estimativo, sin cotización. A3500 y MEP del mismo día de la pizarra: si falta, queda un hueco. Bonos: cierres de BYMA por 100 VN (data912; el histórico anterior al 02/12/2026 viene de IOL, Rava y Compararbonos); los D, pasados a pesos con el MEP implícito AL30/AL30D. VN por tonelada = pizarra ÷ (precio por 100 VN ÷ 100).</p>
         <p>La variación es de precio: no suma cupones ni amortizaciones cobrados. Simulación informativa: no es una recomendación de inversión.</p>
         <p class="solo-png" id="png-sello"></p>
@@ -904,6 +960,7 @@ window.addEventListener('resize', () => {
         if (window.innerWidth === _anchoVentana) return;
         _anchoVentana = window.innerWidth;
         if (G && G.curva) CURVA_FAM.forEach(dibujarFam);
+        if (RP.modelo) pintarRiesgo();
     }, 150);
 });
 
@@ -928,7 +985,316 @@ async function todas(armar) {
     }
 }
 
+// ── Riesgo país y TAMAR ──────────────────────────────────────────────
+// Las dos series en un mismo eje, en base 100: el primer día del período con dato de las dos vale 100 y cada
+// línea muestra cuánto subió o bajó desde ahí. Un eje para cada una (pb y %) inventaría relaciones según cómo
+// se elijan las escalas; así se compara el movimiento, y los niveles van en los recuadros y en el cursor.
+// Colores validados contra el fondo oscuro (banda de luminosidad, daltonismo y contraste).
+const RP_SERIES = [
+    { cod: 'riesgo_pais', nombre: 'Riesgo país', corto: 'R. país', color: '#c49119' },
+    { cod: 'tamar_priv', nombre: 'TAMAR', corto: 'TAMAR', color: '#4a98dc' },
+];
+const RP_RANGOS = [[3, '3M', '3 meses'], [6, '6M', '6 meses'], [12, '1A', '1 año'], [24, '2A', '2 años']];
+const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const RP_FONDO = '#152c43';
+const RP = { datos: null, meses: 12, modelo: null, geo: null, cursor: null, toque: false };
+
+// n meses antes de una fecha ISO, el mismo día (o el último del mes si no existe), como la ventana de granos.
+function mesesAntes(iso, n) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const ult = new Date(Date.UTC(y, m - n, 0)).getUTCDate();
+    return new Date(Date.UTC(y, m - 1 - n, Math.min(d, ult))).toISOString().slice(0, 10);
+}
+const tISO = f => Date.parse(f + 'T00:00:00Z');
+
+// Cálculo puro (window.CTXRiesgo, para las pruebas). series: { riesgo_pais: [[fecha, valor]…], tamar_priv: […] }.
+const Riesgo = {
+    modelo(series, meses) {
+        const rp = series.riesgo_pais || [], ta = series.tamar_priv || [];
+        if (!rp.length) return null;
+        const fin = [rp[rp.length - 1][0], ta.length ? ta[ta.length - 1][0] : ''].sort().pop();
+        const inicio = mesesAntes(fin, meses);
+        const en = { riesgo_pais: rp.filter(p => p[0] >= inicio && p[0] <= fin), tamar_priv: ta.filter(p => p[0] >= inicio && p[0] <= fin) };
+        // Base: el primer día del período con dato de las dos. Si la TAMAR no tiene datos en el período, el riesgo
+        // país se mide desde su primer dato (y se avisa).
+        const fechasT = new Set(en.tamar_priv.map(p => p[0]));
+        const comun = en.riesgo_pais.find(p => fechasT.has(p[0]));
+        const base = comun ? comun[0] : null;
+        const out = { fin, inicio, base, meses, series: [] };
+        for (const s of RP_SERIES) {
+            const pts = en[s.cod];
+            if (!pts.length || (base === null && s.cod !== 'riesgo_pais')) { out.series.push({ ...s, puntos: [], base: null, ultimo: null }); continue; }
+            const pb = base ? pts.find(p => p[0] === base) : pts[0];
+            out.series.push({ ...s, base: pb, ultimo: pts[pts.length - 1], puntos: pts.map(([f, v]) => [f, v, v / pb[1] * 100]) });
+        }
+        out.fechas = [...new Set(out.series.flatMap(x => x.puntos.map(p => p[0])))].sort();
+        out.tiempos = out.fechas.map(tISO);
+        return out;
+    },
+    // El punto de una serie más cercano a una fecha, a no más de 4 días (fines de semana y feriados).
+    cercano(puntos, f) {
+        if (!puntos.length) return null;
+        const t = tISO(f);
+        let a = 0, b = puntos.length - 1;
+        while (a < b) { const c = (a + b) >> 1; if (puntos[c][0] < f) a = c + 1; else b = c; }
+        const cand = [puntos[a], puntos[a - 1]].filter(Boolean).sort((x, y) => Math.abs(tISO(x[0]) - t) - Math.abs(tISO(y[0]) - t))[0];
+        return Math.abs(tISO(cand[0]) - t) <= 4 * 86400000 ? cand : null;
+    },
+    // Último dato de cada mes, del más reciente al más viejo (para la tabla).
+    meses(M) {
+        const filas = new Map();
+        for (const s of M.series) for (const p of s.puntos) {
+            const k = p[0].slice(0, 7), f = filas.get(k) || {};
+            if (!f[s.cod] || p[0] > f[s.cod][0]) f[s.cod] = p;
+            filas.set(k, f);
+        }
+        return [...filas.entries()].sort(([a], [b]) => b.localeCompare(a));
+    },
+};
+window.CTXRiesgo = Riesgo;
+Riesgo.estado = () => RP;   // para las pruebas: datos cargados, período y modelo dibujado
+
+const signoPct = r => `${r > 0 ? '+' : r < 0 ? '−' : ''}${fmt(Math.abs(r) * 100, 1)}%`;
+const valorRP = (cod, v) => cod === 'riesgo_pais' ? `${fmt(v, 0)} pb` : `${fmt(v, 2)}%`;
+
+function ariaRiesgo(M) {
+    const partes = M.series.filter(s => s.ultimo).map(s => `${s.nombre}: ${valorRP(s.cod, s.ultimo[1])} el ${fechaLarga(s.ultimo[0])}, índice ${fmt(s.puntos[s.puntos.length - 1][2], 1)}`);
+    return `Riesgo país y TAMAR en base 100${M.base ? ' (100 = ' + fechaLarga(M.base) + ')' : ''}, del ${fechaLarga(M.inicio)} al ${fechaLarga(M.fin)}. ${partes.join('. ')}.`;
+}
+
+function caminoRP(puntos, X, Y) {
+    let d = '', prev = null;
+    for (const p of puntos) {
+        const corte = !prev || tISO(p[0]) - tISO(prev[0]) > 10 * 86400000;   // un hueco largo no se une
+        d += `${corte ? 'M' : 'L'}${X(p[0]).toFixed(1)},${Y(p[2]).toFixed(1)}`;
+        prev = p;
+    }
+    return d;
+}
+
+function svgRiesgo(M, ancho) {
+    const W = Math.max(280, Math.round(ancho)), chico = W < 460, H = chico ? 220 : 264, fs = chico ? 10 : 11;
+    const conDatos = M.series.filter(s => s.puntos.length);
+    // Al final de cada línea, su índice y su nombre; el margen derecho se ajusta a la etiqueta más larga.
+    const etq = conDatos.map(se => {
+        const v = fmt(se.puntos[se.puntos.length - 1][2], 1), n = chico ? se.corto : se.nombre;
+        return { se, v, n, w: anchoTexto(v, fs, 700) + anchoTexto(' ' + n, fs) + 2 };
+    });
+    const m = { l: 34, r: Math.ceil(Math.max(0, ...etq.map(e => e.w))) + 14, t: 12, b: 24 };
+    const pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const t0 = tISO(M.inicio), t1 = tISO(M.fin);
+    const X = f => m.l + (tISO(f) - t0) / Math.max(1, t1 - t0) * pw;
+    const ys = conDatos.flatMap(se => se.puntos.map(p => p[2]));
+    let lo = Math.min(100, ...ys), hi = Math.max(100, ...ys);
+    const holgura = Math.max((hi - lo) * 0.08, 1);
+    lo -= holgura; hi += holgura;
+    const paso = pasoRedondo((hi - lo) / 4);
+    lo = Math.floor(lo / paso) * paso; hi = Math.ceil(hi / paso) * paso;
+    const Y = v => m.t + (1 - (v - lo) / (hi - lo)) * ph;
+    const dec = paso < 1 ? 1 : 0;
+    let s = `<svg class="rp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(ariaRiesgo(M))}">`;
+    for (let v = lo; v <= hi + paso / 1000; v += paso) {
+        const y = Y(v).toFixed(1), cien = Math.abs(v - 100) < paso / 1000;
+        s += `<line x1="${m.l}" y1="${y}" x2="${W - m.r + 4}" y2="${y}" stroke="rgba(255,255,255,${cien ? 0.32 : 0.07})"${cien ? ' stroke-dasharray="3 3"' : ''}></line>`
+           + `<text x="${m.l - 6}" y="${(+y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#9fb3c8">${fmt(v, dec)}</text>`;
+    }
+    // Eje X: el día 1 de cada mes, cada 1, 2, 3, 6 o 12 meses según el ancho.
+    const pasoM = [1, 2, 3, 6, 12].find(k => M.meses / k <= Math.max(2, Math.floor(pw / 72))) || 12;
+    let [ya, ma] = M.inicio.split('-').map(Number);
+    for (let k = 0; k < 40; k++, ma++) {
+        if (ma > 12) { ma = 1; ya++; }
+        const f = `${ya}-${String(ma).padStart(2, '0')}-01`;
+        if (f > M.fin) break;
+        if (f < M.inicio || (ma - 1) % pasoM) continue;
+        const x = X(f), ancla = x < m.l + 16 ? 'start' : x > W - m.r - 16 ? 'end' : 'middle';
+        s += `<line x1="${x.toFixed(1)}" y1="${m.t + ph}" x2="${x.toFixed(1)}" y2="${m.t + ph + 4}" stroke="rgba(255,255,255,.25)"></line>`
+           + `<text x="${x.toFixed(1)}" y="${H - 6}" text-anchor="${ancla}" font-size="10" fill="#9fb3c8">${MES3[ma - 1]}-${String(ya).slice(2)}</text>`;
+    }
+    // Líneas: la TAMAR abajo y el riesgo país arriba, cada una con un borde del color del fondo para que se lean al cruzarse.
+    for (const se of conDatos.slice().reverse()) {
+        const d = caminoRP(se.puntos, X, Y);
+        s += `<path d="${d}" fill="none" stroke="${RP_FONDO}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path>`
+           + `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>`;
+    }
+    // Punto y etiqueta al final de cada línea; si dos etiquetas se pisan, se separan.
+    const finales = etq.map(e => { const p = e.se.puntos[e.se.puntos.length - 1]; return { ...e, x: X(p[0]), y: Y(p[2]) }; }).sort((a, b) => a.y - b.y);
+    finales.forEach((f, i) => { f.ly = i ? Math.max(f.y, finales[i - 1].ly + fs + 3) : f.y; });
+    const sobra = Math.max(0, ...finales.map(f => f.ly - (m.t + ph)));
+    for (const f of finales) {
+        const ly = f.ly - sobra;
+        s += `<circle cx="${f.x.toFixed(1)}" cy="${f.y.toFixed(1)}" r="3.5" fill="${f.se.color}" stroke="${RP_FONDO}" stroke-width="2"></circle>`
+           + `<text x="${(f.x + 7).toFixed(1)}" y="${(ly + fs * 0.35).toFixed(1)}" font-size="${fs}" fill="#dce8f5"><tspan font-weight="700">${f.v}</tspan><tspan fill="#a9bccf"> ${esc(f.n)}</tspan></text>`;
+    }
+    // Cursor: oculto hasta que se pasa el mouse o el dedo, o se usan las flechas.
+    s += `<g class="rp-cursor" visibility="hidden"><line class="rp-cl" x1="0" x2="0" y1="${m.t}" y2="${m.t + ph}" stroke="rgba(255,255,255,.5)" stroke-width="1"></line>`
+       + conDatos.map(se => `<circle class="rp-cp" data-cod="${se.cod}" r="4.5" fill="${se.color}" stroke="${RP_FONDO}" stroke-width="2"></circle>`).join('') + '</g>';
+    return { svg: s + '</svg>', X, Y, m, W, pw, t0, t1 };
+}
+
+function pintarRiesgo() {
+    const M = RP.modelo, cont = document.getElementById('rp-svg');
+    if (!M) return;
+    const g = svgRiesgo(M, cont.clientWidth || 600);
+    cont.innerHTML = g.svg;
+    RP.geo = g;
+    if (RP.cursor !== null) cursorRiesgo(RP.cursor);
+}
+
+function actualizarRiesgo() {
+    const M = RP.modelo = Riesgo.modelo(RP.datos, RP.meses);
+    if (!M) return;
+    RP.cursor = null;
+    document.querySelectorAll('#rp-rangos .rp-rango').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.m) === RP.meses)));
+    document.getElementById('rp-base').textContent = M.base
+        ? `Base 100 = ${fechaLarga(M.base)}, primer día del período con dato de las dos`
+        : 'Sin datos de TAMAR en el período: el riesgo país se mide desde su primer dato';
+    document.getElementById('rp-cifras').innerHTML = M.series.map(se => {
+        const k = `<div class="rp-k"><i class="rp-linea" style="border-color:${se.color}"></i><b>${se.nombre}</b>${se.ultimo ? `<span>${fechaLarga(se.ultimo[0])}</span>` : ''}</div>`;
+        if (!se.ultimo) return `<div class="rp-cifra">${k}<div class="rp-v">s/d</div><div class="rp-var">Sin datos en el período</div></div>`;
+        const [, v] = se.ultimo, [fb, vb] = se.base, dif = v - vb, esRP = se.cod === 'riesgo_pais';
+        const valor = esRP ? `${fmt(v, 0)}<small>pb</small>` : `${fmt(v, 2)}<small>% n.a.</small>`;
+        const abs = `${dif > 0 ? '+' : dif < 0 ? '−' : ''}${esRP ? fmt(Math.abs(dif), 0) + ' pb' : fmt(Math.abs(dif), 2) + ' pp'}`;
+        const flecha = Math.abs(dif) < 1e-9 ? '=' : dif > 0 ? '▲' : '▼';
+        return `<div class="rp-cifra">${k}<div class="rp-v">${valor}</div><div class="rp-var">${flecha} ${abs} (${signoPct(v / vb - 1)}) desde el ${fechaLarga(fb)}</div></div>`;
+    }).join('');
+    const filas = Riesgo.meses(M).map(([mes, f]) => {
+        const [y, mm] = mes.split('-').map(Number), rp = f.riesgo_pais, ta = f.tamar_priv;
+        const celda = p => p ? `${p === rp ? fmt(p[1], 0) : fmt(p[1], 2)}<span>${fmt(p[2], 1)}</span>` : '—';
+        return `<tr><td>${MES3[mm - 1]}-${String(y).slice(2)}<span>${fechaCorta((rp || ta)[0])}</span></td><td>${celda(rp)}</td><td>${celda(ta)}</td></tr>`;
+    }).join('');
+    document.getElementById('rp-tabla').innerHTML = `<table class="curva-tabla"><thead><tr><th>Mes (último dato)</th><th>Riesgo país, pb <span>índice</span></th><th>TAMAR, % <span>índice</span></th></tr></thead><tbody>${filas}</tbody></table>`;
+    pintarRiesgo();
+    cursorRiesgo(null);
+}
+
+// Cursor: una línea vertical que se pega a la fecha más cercana y un recuadro con las dos series en esa fecha.
+function cursorRiesgo(i) {
+    const M = RP.modelo, geo = RP.geo, tip = document.getElementById('rp-tip');
+    const g = document.querySelector('#rp-svg .rp-cursor');
+    if (i === null || !M || !geo || !g || !M.fechas.length) {
+        RP.cursor = null;
+        if (g) g.setAttribute('visibility', 'hidden');
+        tip.hidden = true;
+        return;
+    }
+    i = Math.max(0, Math.min(M.fechas.length - 1, i));
+    RP.cursor = i;
+    const f = M.fechas[i], x = geo.X(f);
+    g.setAttribute('visibility', 'visible');
+    const cl = g.querySelector('.rp-cl');
+    cl.setAttribute('x1', x.toFixed(1)); cl.setAttribute('x2', x.toFixed(1));
+    tip.textContent = '';
+    const cab = document.createElement('div');
+    cab.className = 'rp-tip-f';
+    cab.textContent = fechaLarga(f);
+    tip.appendChild(cab);
+    for (const se of M.series) {
+        const p = Riesgo.cercano(se.puntos, f), c = g.querySelector(`.rp-cp[data-cod="${se.cod}"]`);
+        if (c) {
+            if (p) { c.setAttribute('cx', geo.X(p[0]).toFixed(1)); c.setAttribute('cy', geo.Y(p[2]).toFixed(1)); c.removeAttribute('visibility'); }
+            else c.setAttribute('visibility', 'hidden');
+        }
+        const fila = document.createElement('div');
+        fila.className = 'rp-tip-fila';
+        const linea = document.createElement('i');
+        linea.className = 'rp-linea';
+        linea.style.borderColor = se.color;
+        const val = document.createElement('b');
+        val.textContent = p ? valorRP(se.cod, p[1]) : 's/d';
+        const det = document.createElement('span');
+        det.textContent = `${se.nombre}${p ? ' · ' + fmt(p[2], 1) + (p[0] !== f ? ' (' + fechaCorta(p[0]) + ')' : '') : ''}`;
+        fila.append(linea, val, det);
+        tip.appendChild(fila);
+    }
+    tip.hidden = false;
+    // El recuadro va a la derecha del cursor, o a la izquierda si no entra.
+    const cont = document.getElementById('rp-graf'), esc_ = cont.clientWidth / geo.W, px = x * esc_;
+    const w = tip.offsetWidth;
+    tip.style.left = `${Math.round(px + 12 + w <= cont.clientWidth ? px + 12 : Math.max(0, px - 12 - w))}px`;
+}
+
+function indiceEnX(clientX) {
+    const M = RP.modelo, geo = RP.geo, svg = document.querySelector('#rp-svg svg');
+    if (!M || !geo || !svg || !M.fechas.length) return null;
+    const r = svg.getBoundingClientRect();
+    const x = (clientX - r.left) * geo.W / r.width;
+    const t = geo.t0 + (x - geo.m.l) / geo.pw * (geo.t1 - geo.t0);
+    const T = M.tiempos;
+    let a = 0, b = T.length - 1;
+    while (a < b) { const c = (a + b) >> 1; if (T[c] < t) a = c + 1; else b = c; }
+    return a > 0 && Math.abs(T[a - 1] - t) < Math.abs(T[a] - t) ? a - 1 : a;
+}
+
+function errorRiesgo(msg, sinDatos) {
+    document.getElementById('rp').classList.add('vacio');
+    document.getElementById('rp-estado').innerHTML = sinDatos ? esc(msg) : `<span class="error">${esc(msg)}</span>`;
+}
+
+async function cargarRiesgo() {
+    const desde = mesesAntes(new Date().toISOString().slice(0, 10), 25);
+    const ser = await sb.from('bcra_series').select('id,codigo,min_valido,max_valido').in('codigo', RP_SERIES.map(x => x.cod));
+    if (ser.error) return errorRiesgo('No se pudieron cargar las series: ' + ser.error.message);
+    const por = {};
+    for (const x of ser.data || []) por[x.id] = x;
+    if (!Object.values(por).some(x => x.codigo === 'riesgo_pais')) return errorRiesgo('Todavía no hay datos de riesgo país cargados.', true);
+    const obs = await todas(() => sb.from('bcra_observaciones').select('serie_id,fecha,valor').in('serie_id', Object.keys(por))
+        .gte('fecha', desde).order('fecha', { ascending: true }).order('serie_id', { ascending: true }));
+    if (obs.error) return errorRiesgo('No se pudieron cargar los datos: ' + obs.error.message);
+    const series = { riesgo_pais: [], tamar_priv: [] };
+    for (const o of obs.data || []) {
+        const x = por[o.serie_id], v = Number(o.valor);
+        // Mismo filtro que la vista bcra_latest_valores: un 0 o un valor fuera del rango de la serie no se dibuja.
+        if (!x || !Number.isFinite(v) || v <= 0) continue;
+        if ((x.min_valido != null && v < Number(x.min_valido)) || (x.max_valido != null && v > Number(x.max_valido))) continue;
+        series[x.codigo].push([o.fecha, v]);
+    }
+    if (!series.riesgo_pais.length) return errorRiesgo('Todavía no hay datos de riesgo país cargados.', true);
+    RP.datos = series;
+    document.getElementById('rp').classList.remove('vacio');
+    document.getElementById('rp-estado').textContent = `Riesgo país al ${fechaLarga(series.riesgo_pais[series.riesgo_pais.length - 1][0])}`
+        + (series.tamar_priv.length ? ` · TAMAR al ${fechaLarga(series.tamar_priv[series.tamar_priv.length - 1][0])}` : ' · sin datos de TAMAR');
+    document.getElementById('rp-rangos').innerHTML = RP_RANGOS.map(([n, et, largo]) =>
+        `<button type="button" class="rp-rango" data-m="${n}" aria-pressed="${n === RP.meses}" aria-label="${largo}">${et}</button>`).join('');
+    actualizarRiesgo();
+}
+
+document.getElementById('rp-rangos').addEventListener('click', ev => {
+    const b = ev.target.closest('.rp-rango');
+    if (!b || !RP.datos) return;
+    RP.meses = Number(b.dataset.m);
+    actualizarRiesgo();
+});
+(() => {
+    const graf = document.getElementById('rp-graf');
+    graf.addEventListener('pointermove', ev => { if (ev.pointerType !== 'touch' || RP.toque) cursorRiesgo(indiceEnX(ev.clientX)); });
+    graf.addEventListener('pointerdown', ev => { RP.toque = ev.pointerType === 'touch'; cursorRiesgo(indiceEnX(ev.clientX)); });
+    graf.addEventListener('pointerup', () => { RP.toque = false; });
+    graf.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse' && document.activeElement !== graf) cursorRiesgo(null); });
+    // Con el dedo, el recuadro queda hasta tocar fuera del gráfico.
+    document.addEventListener('pointerdown', ev => { if (!graf.contains(ev.target)) cursorRiesgo(null); });
+    graf.addEventListener('focus', () => { if (RP.modelo && RP.cursor === null) cursorRiesgo(RP.modelo.fechas.length - 1); });
+    graf.addEventListener('blur', () => cursorRiesgo(null));
+    graf.addEventListener('keydown', ev => {
+        const M = RP.modelo;
+        if (!M) return;
+        const i = RP.cursor === null ? M.fechas.length - 1 : RP.cursor;
+        const paso = { ArrowLeft: -1, ArrowRight: 1, PageUp: -20, PageDown: 20 }[ev.key];
+        if (paso) { cursorRiesgo(i + paso); ev.preventDefault(); }
+        else if (ev.key === 'Home') { cursorRiesgo(0); ev.preventDefault(); }
+        else if (ev.key === 'End') { cursorRiesgo(M.fechas.length - 1); ev.preventDefault(); }
+        else if (ev.key === 'Escape') cursorRiesgo(null);
+    });
+})();
+
+// Carga todo el panel: macro, granos y curva por un lado; riesgo país y TAMAR por otro, en paralelo.
 async function cargar() {
+    await Promise.all([
+        cargarPanel(),
+        cargarRiesgo().catch(e => { console.error(e); errorRiesgo('Error al cargar riesgo país y TAMAR: ' + e.message); }),
+    ]);
+}
+
+async function cargarPanel() {
     const desde = new Date(Date.now() - 50 * 86400000).toISOString().slice(0, 10);
     const [lat, piz, ser, cot, flu, ins, par] = await Promise.all([
         sb.from('bcra_latest_valores').select('codigo,fecha,valor').order('display_order', { ascending: true }),
@@ -1098,7 +1464,8 @@ document.getElementById('btn-png').addEventListener('click', descargarPNG);
 
 // ── Forzar la actualización (solo administradores) ──────────────────
 // Corre a mano las mismas cargas que los cron, en el orden de los cron: primero BCRA (el A3500 del día
-// lo usan la pizarra y los bonos linked) y después pizarra y bonos, juntas. Al final relee el panel.
+// lo usan la pizarra y los bonos linked) y después pizarra, bonos y riesgo país, juntas. Al final relee el panel.
+// La de riesgo país no consulta la fuente si la anterior fue hace menos de 3 horas: contesta el motivo.
 // La de bonos, como el cron, solo guarda después de las 17:30 de Argentina: antes contesta el motivo.
 // El botón se muestra solo si la sesión es de un admin. Las funciones ya aceptan la clave pública
 // (así las llaman el cron y el admin): esconder el botón no cambia quién puede llamarlas.
@@ -1124,6 +1491,7 @@ const Forzar = {
     bcra: d => d.ok ? `BCRA ✓ ${d.actualizadas != null ? d.actualizadas + ' series' : ''}`.trim() : `BCRA ✗ ${d.error || 'error'}`,
     pizarra: d => d.ok ? `pizarra ✓ ${d.fecha_mercado ? fechaCorta(d.fecha_mercado) : ''}${d.total ? ` (${d.exitosos}/${d.total})` : ''}`.replace(/\s+/g, ' ').trim() : `pizarra ✗ ${d.error || 'error'}`,
     bonos: d => d.omitida ? `bonos: ${d.motivo || 'no se corrió'}` : d.ok ? (d.sin_rueda ? 'bonos: sin rueda nueva (feriado)' : `bonos ✓ ${d.guardadas} cierres`) : `bonos ✗ ${d.error || 'error'}`,
+    riesgo: d => d.omitida ? `riesgo país: ${d.motivo || 'no se corrió'}` : d.ok ? `riesgo país ✓ ${d.ultimo ? fechaCorta(d.ultimo.fecha) + ' (' + fmt(d.ultimo.valor, 0) + ' pb)' : ''}`.trim() : `riesgo país ✗ ${d.error || 'error'}`,
 };
 async function esAdmin() {
     try {
@@ -1145,13 +1513,13 @@ async function forzarActualizacion() {
     try {
         poner('Actualizando BCRA…');
         const bcra = await llamarFuncion('actualizar-bcra', {});
-        poner('Actualizando pizarra y bonos…');
-        const [piz, bon] = await Promise.all([llamarFuncion('actualizar-bcr-pizarra', {}), llamarFuncion('actualizar-bonos', {})]);
+        poner('Actualizando pizarra, bonos y riesgo país…');
+        const [piz, bon, rie] = await Promise.all([llamarFuncion('actualizar-bcr-pizarra', {}), llamarFuncion('actualizar-bonos', {}), llamarFuncion('actualizar-riesgo-pais', {})]);
         poner('Releyendo el panel…');
         let relectura = '';
         try { await cargar(); } catch (e) { console.error(e); relectura = ' · no se pudo releer el panel: ' + e.message; }
         const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' });
-        const partes = [Forzar.bcra(bcra), Forzar.pizarra(piz), Forzar.bonos(bon)];
+        const partes = [Forzar.bcra(bcra), Forzar.pizarra(piz), Forzar.bonos(bon), Forzar.riesgo(rie)];
         estado.innerHTML = `${esc('Actualizado ' + hora + ' · ')}${partes.map(p => p.includes('✗') ? `<span class="error">${esc(p)}</span>` : esc(p)).join(' · ')}${relectura ? `<span class="error">${esc(relectura)}</span>` : ''}`;
     } finally {
         btn.disabled = false;
