@@ -2529,6 +2529,17 @@ function mostrarToast(id, msg, type) {
   let _campaniasCache = [];
   let _universoCache  = null;
 
+  // Los vencimientos vienen como "mes_año" (ej. "5_2028"). Ordenarlos como texto
+  // ponía "1_2027" antes que "12_2026" y "10_2027" antes que "5_2027". Se ordenan
+  // por año y mes; lo que no tenga ese formato va al final, en orden de texto.
+  function ordenarVencimientos(lista) {
+    const clave = (v) => {
+      const m = String(v).match(/^(\d{1,2})_(\d{4})$/);
+      return m ? Number(m[2]) * 12 + Number(m[1]) : Infinity;
+    };
+    return lista.slice().sort((a, b) => (clave(a) - clave(b)) || String(a).localeCompare(String(b)));
+  }
+
   async function gestionCampanias(payload) {
     // agente-agro exige el token del admin (clientes.es_admin), no la clave pública.
     let token = '';
@@ -2646,7 +2657,7 @@ function mostrarToast(id, msg, type) {
         <div style="margin-bottom:14px">
           <div style="font-size:13px;font-weight:600;margin-bottom:6px">${producto}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            ${vencs.sort().map(v => {
+            ${ordenarVencimientos(vencs).map(v => {
               const clave = `${producto}|${v}`;
               const excl = excluidos.has(clave);
               return `<label style="display:flex;align-items:center;gap:5px;font-size:12px;padding:5px 10px;border-radius:6px;border:1px solid var(--crema-dd);background:${excl ? 'rgba(217,81,44,.07)' : 'var(--crema-d)'};cursor:pointer">
@@ -2699,7 +2710,7 @@ function mostrarToast(id, msg, type) {
       });
 
       container.innerHTML = _cosechaProductos.map(function(prod){
-        var vencs = (porProd[prod] || []).slice().sort();
+        var vencs = ordenarVencimientos(porProd[prod] || []);
         var actual = configMap[prod] || '';
         var opts = '<option value="">— SPOT (disponible) —</option>' + vencs.map(function(v){
           var m = v.match(/^(\d{1,2})_(\d{4})$/);
