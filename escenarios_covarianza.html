@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Análisis de escenarios con varianzas y covarianzas</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0"></script>
 <style>
 .viz-root{
   color-scheme:dark;
@@ -31,8 +32,18 @@ h2{font-size:16px;font-weight:700;margin-bottom:4px}
 .card .hint{color:var(--text-muted);font-size:12px;line-height:1.45;margin-bottom:10px}
 .paso{display:inline-block;font-size:11px;font-weight:700;color:#f0ca60;letter-spacing:.8px;margin-right:6px}
 .grid-sm{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-@media (max-width:980px){.grid-sm{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:520px){.grid-sm{grid-template-columns:1fr}}
+.grid-sm.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:980px){.grid-sm,.grid-sm.c4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.grid-sm,.grid-sm.c4{grid-template-columns:1fr}}
+[hidden]{display:none!important}
+.ctl-grupos{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+@media (max-width:900px){.ctl-grupos{align-items:flex-start}}
+.salto-card{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;background:var(--surface-1);border:1px solid var(--borde);border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:12.5px;line-height:1.5;color:var(--text-secondary)}
+.salto-card b{color:var(--text-primary);font-weight:600}
+.salto-card .freq{flex:none}
+.salto-card #saltoTxt{flex:1 1 420px}
+tr.excl td{color:var(--text-muted)}
+tr.excl td:not(:first-child){text-decoration:line-through}
 .panel{background:var(--surface-2);border-radius:8px;padding:8px 8px 2px;border:1px solid transparent}
 .panel.fijo{border-color:rgba(212,160,23,.55)}
 .panel-hd{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:12px}
@@ -99,14 +110,31 @@ tr.stat td{color:#f0ca60;font-weight:600}
        animación de punteros de la app (js/login-animacion.js) para dibujar este tablero -->
   <div class="top report-hero">
     <div class="report-headline">
-      <h1>Escenarios con varianzas y covarianzas <span class="badge">Datos reales · USD</span></h1>
-      <p class="sub">Seis precios que mueven el margen agrícola: soja, maíz y trigo disponibles (pizarra) y tres insumos (urea, glifosato y semilla de maíz), en dólares, desde 2004. De esa historia salen las varianzas (cuánto se mueve cada uno) y las covarianzas (cuánto se mueven juntos). Un escenario fija algunos precios y la matriz de covarianzas dice qué es lo esperable para los demás, y con cuánta incertidumbre.</p>
+      <h1>Escenarios con varianzas y covarianzas <span class="badge">Datos reales · USD al A3500</span></h1>
+      <p class="sub">Ocho precios que mueven el margen del campo: soja, maíz y trigo disponibles (pizarra), dos insumos (urea y glifosato), la leche que cobra el tambo y la hacienda (ternero y novillo), todos en dólares al tipo de cambio oficial mayorista (A3500, promedio del mes). De esa historia salen las varianzas (cuánto se mueve cada uno) y las covarianzas (cuánto se mueven juntos). Un escenario fija algunos precios y la matriz de covarianzas dice qué es lo esperable para los demás, y con cuánta incertidumbre.</p>
     </div>
-    <div class="report-actions freq" role="group" aria-label="Frecuencia de las variaciones">
-      <small>Variaciones:</small>
-      <button class="btn on" data-freq="campania">Por campaña (jul–jun)</button>
-      <button class="btn" data-freq="mensual">Mensual</button>
+    <div class="report-actions ctl-grupos">
+      <div class="freq" role="group" aria-label="Historia que entra al análisis">
+        <small>Historia:</small>
+        <button class="btn on" data-ventana="5a">Últimos 5 años · 8 precios</button>
+        <button class="btn" data-ventana="larga">Desde 2004 · 5 agrícolas</button>
+      </div>
+      <div class="freq" id="grupoFreq" role="group" aria-label="Frecuencia de las variaciones" hidden>
+        <small>Variaciones:</small>
+        <button class="btn" data-freq="mensual">Mensual</button>
+        <button class="btn on" data-freq="campania">Por campaña (jul–jun)</button>
+      </div>
     </div>
+  </div>
+
+  <!-- MESES DE SALTO DEL DÓLAR -->
+  <div class="salto-card" id="salto">
+    <div class="freq" id="saltoBtns" role="group" aria-label="Meses de salto del dólar">
+      <small>Meses de salto del dólar:</small>
+      <button class="btn on" data-saltos="excluir">Excluidos</button>
+      <button class="btn" data-saltos="incluir">Incluidos</button>
+    </div>
+    <span id="saltoTxt"></span>
   </div>
 
   <!-- PASO 1 -->
@@ -114,6 +142,7 @@ tr.stat td{color:#f0ca60;font-weight:600}
     <h2><span class="paso">PASO 1</span>Series históricas de precios (USD)</h2>
     <p class="hint" id="hintSmall"></p>
     <div class="grid-sm" id="small"><div class="cargando">Cargando series…</div></div>
+    <div class="leg" id="legSmall"></div>
   </div>
 
   <div class="vistas esc-bar" role="tablist">
@@ -193,7 +222,7 @@ tr.stat td{color:#f0ca60;font-weight:600}
     </details>
   </div>
 
-  <p class="pie" id="pie"><span id="pieFuente">Fuente: Coninagro, Monitor Agropecuario (tablero insumo-producto), precios mensuales en USD al tipo de cambio oficial.</span> Granos: precio disponible (pizarra). Urea granulada (USD/t), glifosato 54% (USD/L) y semilla de maíz de tecnología media (USD por bolsa de 40 kg). El precio de la semilla se actualiza pocas veces por año: en frecuencia mensual casi no se mueve. Variaciones logarítmicas: entre promedios de campaña (julio a junio, solo campañas completas) o entre meses consecutivos. El escenario usa la esperanza condicional de una normal multivariada: μ<sub>O|K</sub> = Σ<sub>OK</sub>·Σ<sub>KK</sub><sup>−1</sup>·s<sub>K</sub>.</p>
+  <p class="pie" id="pie"><span id="pieFuente">Fuentes: granos e insumos, Coninagro (Monitor Agropecuario, tablero insumo-producto, precios en pesos corrientes); leche, Dirección Nacional de Lechería (SIGLeA, precio promedio pagado al productor, total país); hacienda, Secretaría de Agricultura, Ganadería y Pesca (planilla de precios bovinos en moneda corriente: ternero de 160 a 180 kg, de Entre Surcos y Corrales, y novillo); dólar, BCRA (tipo de cambio mayorista, Comunicación A 3500).</span> Cada precio en pesos se divide por el A3500 promedio de los días hábiles del mes. Antes de diciembre de 2016 Coninagro publica granos e insumos solo en dólares: en la historia larga esos meses se usan tal cual. Granos: precio disponible (pizarra). Urea granulada (USD/t), glifosato 54% (USD/L), leche (USD/L), ternero y novillo (USD/kg vivo). La leche y la hacienda se pagan en pesos: cuando el dólar oficial corre más rápido que esos precios, medidas en dólares bajan juntas, y una parte de su correlación viene de ahí. Variaciones logarítmicas entre meses consecutivos o entre promedios de campaña (julio a junio, solo campañas completas). Mes de salto del dólar: el A3500 promedio sube 10% o más contra el mes anterior. El escenario usa la esperanza condicional de una normal multivariada: μ<sub>O|K</sub> = Σ<sub>OK</sub>·Σ<sub>KK</sub><sup>−1</sup>·s<sub>K</sub>.</p>
 </div>
 <div id="tip"></div>
 
@@ -201,19 +230,33 @@ tr.stat td{color:#f0ca60;font-weight:600}
 (function(){
 'use strict';
 /* ================= DEFINICIÓN DE VARIABLES ================= */
-// Series reales: datos/escenarios/series_usd.json (herramientas/series_escenarios.py)
-var VARS=[
-  {id:'psoja', nom:'Precio soja',  corto:'P. soja',  uni:'USD/t',     dec:0},
-  {id:'pmaiz', nom:'Precio maíz',  corto:'P. maíz',  uni:'USD/t',     dec:0},
-  {id:'ptrigo',nom:'Precio trigo', corto:'P. trigo', uni:'USD/t',     dec:0},
-  {id:'urea',  nom:'Urea',         corto:'Urea',     uni:'USD/t',     dec:0},
-  {id:'glifo', nom:'Glifosato',    corto:'Glifosato',uni:'USD/L',     dec:2},
-  {id:'smaiz', nom:'Semilla maíz', corto:'Semilla',  uni:'USD/40 kg', dec:0}
+// Series mensuales en USD (pesos ÷ A3500 promedio del mes) de la vista v_precios_mensuales_usd de
+// Supabase, que carga la función importar-precios-agro. cod = código de la serie en la base.
+var SUPA_URL='https://xilkjtmaruqqodnhwkbp.supabase.co', SUPA_KEY='sb_publishable_uVUvbAkUy1zgniP0AbhTRQ_0Ku0AuOj';
+var TODAS=[
+  {id:'psoja',  cod:'soja_disponible', nom:'Precio soja',  corto:'P. soja',  uni:'USD/t',       dec:0},
+  {id:'pmaiz',  cod:'maiz_disponible', nom:'Precio maíz',  corto:'P. maíz',  uni:'USD/t',       dec:0},
+  {id:'ptrigo', cod:'trigo_disponible',nom:'Precio trigo', corto:'P. trigo', uni:'USD/t',       dec:0},
+  {id:'urea',   cod:'urea_granulada',  nom:'Urea',         corto:'Urea',     uni:'USD/t',       dec:0},
+  {id:'glifo',  cod:'glifosato_54',    nom:'Glifosato',    corto:'Glifosato',uni:'USD/L',       dec:2},
+  {id:'leche',  cod:'leche_productor', nom:'Leche',        corto:'Leche',    uni:'USD/L',       dec:3},
+  {id:'ternero',cod:'ternero_160_180', nom:'Ternero',      corto:'Ternero',  uni:'USD/kg vivo', dec:2},
+  {id:'novillo',cod:'novillo',         nom:'Novillo',      corto:'Novillo',  uni:'USD/kg vivo', dec:2}
 ];
-var N=VARS.length;
+// Historia que entra al análisis: los últimos 60 meses con los ocho precios (solo mensual),
+// o desde 2004 con los cinco agrícolas (mensual o por campaña).
+var VENTANAS={
+  '5a': {meses:60,  vars:['psoja','pmaiz','ptrigo','urea','glifo','leche','ternero','novillo']},
+  larga:{meses:null,vars:['psoja','pmaiz','ptrigo','urea','glifo']}
+};
+var UMBRAL_SALTO=0.10;   // mes de salto del dólar: el A3500 promedio sube 10% o más contra el mes anterior
+var VARS=TODAS.slice(), N=VARS.length;
+var NUM_ES={5:'cinco',8:'ocho'};
 var MESES_ES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 function mesLbl(m){return MESES_ES[+m.slice(5,7)-1]+' '+m.slice(0,4);}
 function sigMes(m){var y=+m.slice(0,4),k=+m.slice(5,7)+1;if(k>12){y++;k=1;}return y+'-'+(k<10?'0':'')+k;}
+function antMes(m){var y=+m.slice(0,4),k=+m.slice(5,7)-1;if(k<1){y--;k=12;}return y+'-'+(k<10?'0':'')+k;}
+function listaMeses(a){a=a.map(mesLbl);return a.length<2?a.join(''):a.slice(0,-1).join(', ')+' y '+a[a.length-1];}
 function campLbl(c){return c+'/'+String(c+1).slice(2);}
 
 /* ================= UTILIDADES ================= */
@@ -240,17 +283,25 @@ function hideTip(){tip.style.display='none';}
 function svgPt(svg,ev){var p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}
 
 /* ================= ESTADO ================= */
-var DATOS=null, MESES=[], niveles, shocks, obsLbl, COV, CORR, SD, freq='campania', campProm;
+var DATOS=null, MESES=[], niveles, shocks, obsLbl, COV, CORR, SD, freq='mensual', campProm;
+var ventana='5a', freqLarga='campania', excluirSaltos=true;
+var TC={}, SALTOS={}, EXCL={}, saltosVentana=[], filasTabla=[];
 var modoHeat='cov', par=[0,1];
 var fijo=new Array(N).fill(false), valFijo=new Array(N).fill(0);
 var esperado=new Array(N).fill(0), sdCond=new Array(N).fill(0);
 function rango(){return freq==='mensual'?25:60;}
 
 /* ================= DATOS REALES ================= */
+function calcularSaltos(){
+  SALTOS={};Object.keys(TC).sort().forEach(function(m){var a=TC[antMes(m)];if(a>0&&TC[m]/a-1>=UMBRAL_SALTO)SALTOS[m]=TC[m]/a-1;});
+}
 function prepararNiveles(){
-  // eje común de meses: del primero al último que tenga alguna serie
-  var lo=null,hi=null;
-  VARS.forEach(function(v){var ks=Object.keys(v.serie).sort();if(!lo||ks[0]<lo)lo=ks[0];if(!hi||ks[ks.length-1]>hi)hi=ks[ks.length-1];});
+  // eje de meses. Historia larga: del primero al último que tenga alguna serie.
+  // Últimos 5 años: los 60 meses que terminan en el último mes en que están todas las series.
+  var lo=null,hi=null,fin=null,cfg=VENTANAS[ventana];
+  VARS.forEach(function(v){var ks=Object.keys(v.serie).sort(),u=ks[ks.length-1];
+    if(!lo||ks[0]<lo)lo=ks[0];if(!hi||u>hi)hi=u;if(!fin||u<fin)fin=u;});
+  if(cfg.meses){hi=fin;lo=fin;for(var k=0;k<cfg.meses;k++)lo=antMes(lo);}
   MESES=[];for(var m=lo;m<=hi;m=sigMes(m))MESES.push(m);
   niveles=VARS.map(function(v){return MESES.map(function(m){return v.serie[m]!=null?v.serie[m]:null;});});
   // promedio por campaña (julio a junio), solo campañas completas
@@ -259,17 +310,23 @@ function prepararNiveles(){
     var r={};Object.keys(o).forEach(function(c){var a=o[c];if(a.length===12&&a.every(function(x){return x!=null&&x>0;}))r[c]=media(a);});return r;});
 }
 function calcularShocks(){
-  obsLbl=[];shocks=VARS.map(function(){return [];});
+  obsLbl=[];shocks=VARS.map(function(){return [];});EXCL={};saltosVentana=[];filasTabla=[];
   if(freq==='mensual'){
     for(var t=1;t<MESES.length;t++){
       var ok=VARS.every(function(_,i){return niveles[i][t]>0&&niveles[i][t-1]>0;});if(!ok)continue;
-      obsLbl.push(mesLbl(MESES[t]));VARS.forEach(function(_,i){shocks[i].push(Math.log(niveles[i][t]/niveles[i][t-1]));});
+      var vals=VARS.map(function(_,i){return Math.log(niveles[i][t]/niveles[i][t-1]);});
+      var salto=SALTOS[MESES[t]]!=null;if(salto)saltosVentana.push(MESES[t]);
+      filasTabla.push({lbl:mesLbl(MESES[t]),vals:vals,excl:salto&&excluirSaltos});
+      if(salto&&excluirSaltos){EXCL[MESES[t]]=true;continue;}
+      obsLbl.push(mesLbl(MESES[t]));VARS.forEach(function(_,i){shocks[i].push(vals[i]);});
     }
   }else{
     var cs=Object.keys(campProm[0]).map(Number).sort(function(a,b){return a-b;});
     cs.forEach(function(c){
       var ok=VARS.every(function(_,i){return campProm[i][c]&&campProm[i][c-1];});if(!ok)return;
-      obsLbl.push(campLbl(c));VARS.forEach(function(_,i){shocks[i].push(Math.log(campProm[i][c]/campProm[i][c-1]));});
+      var vals=VARS.map(function(_,i){return Math.log(campProm[i][c]/campProm[i][c-1]);});
+      obsLbl.push(campLbl(c));filasTabla.push({lbl:campLbl(c),vals:vals,excl:false});
+      VARS.forEach(function(_,i){shocks[i].push(vals[i]);});
     });
   }
   var n=shocks[0].length, mm=shocks.map(media);
@@ -278,22 +335,33 @@ function calcularShocks(){
   CORR=COV.map(function(r,i){return r.map(function(c,j){return c/(SD[i]*SD[j]);});});
 }
 function textosFreq(){
-  var n=obsLbl.length,camp=freq==='campania';
-  document.getElementById('hintSmall').innerHTML='Precios mensuales en dólares, '+mesLbl(MESES[0])+' a '+mesLbl(MESES[MESES.length-1])+'. Pasá el cursor sobre cualquier panel: el mes se marca en los seis. '
+  var n=obsLbl.length,camp=freq==='campania',ne=Object.keys(EXCL).length;
+  document.getElementById('hintSmall').innerHTML='Precios mensuales en dólares (pesos ÷ A3500 promedio del mes), '+mesLbl(MESES[0])+' a '+mesLbl(MESES[MESES.length-1])+'. '
+    +(ventana==='larga'?'Antes de dic 2016, granos e insumos en los dólares que publica Coninagro. ':'')
+    +'Pasá el cursor sobre cualquier panel: el mes se marca en los '+(NUM_ES[N]||N)+'. '
     +(camp?'El dato que entra al análisis es la <b>variación del promedio de cada campaña</b> (julio a junio) contra la anterior: '+n+' variaciones, de '+obsLbl[0]+' a '+obsLbl[n-1]+'. La línea punteada es el promedio de campaña.'
-          :'El dato que entra al análisis es la <b>variación de cada mes</b> contra el anterior: '+n+' variaciones, de '+obsLbl[0]+' a '+obsLbl[n-1]+'.')
+          :'El dato que entra al análisis es la <b>variación de cada mes</b> contra el anterior: '+n+' variaciones, de '+obsLbl[0]+' a '+obsLbl[n-1]+(ne?', sin '+(ne===1?'el mes':'los '+ne+' meses')+' de salto del dólar (sombreados)':'')+'.')
     +' σ = desvío de esas variaciones.';
+  document.getElementById('legSmall').innerHTML=!camp&&ne?'<span><i class="sq" style="background:rgba(220,232,245,.2)"></i>Mes de salto del dólar, fuera del análisis</span>':'';
   document.getElementById('hintPunto').textContent=camp?'Cada punto es una campaña (variación de su promedio contra la anterior).':'Cada punto es un mes (variación contra el mes anterior).';
   document.getElementById('legPunto').textContent=camp?'Campaña':'Mes';
-  document.getElementById('sumTabla').textContent='Ver los datos en tabla (variaciones '+(camp?'por campaña':'mensuales')+', '+n+' observaciones)';
+  document.getElementById('sumTabla').textContent='Ver los datos en tabla (variaciones '+(camp?'por campaña':'mensuales')+', '+n+' observaciones'+(ne?'; los meses de salto, tachados':'')+')';
+  // barra de los meses de salto del dólar
+  var st=document.getElementById('saltoTxt');
+  document.getElementById('saltoBtns').hidden=camp||!saltosVentana.length;
+  if(camp)st.innerHTML='Por campaña no se excluye ningún mes: el salto del dólar queda adentro del promedio del año.';
+  else if(!saltosVentana.length)st.innerHTML='En esta historia no hay meses en que el A3500 promedio haya subido 10% o más.';
+  else if(excluirSaltos)st.innerHTML='En <b>'+listaMeses(saltosVentana)+'</b> el dólar oficial (A3500, promedio del mes) subió 10% o más contra el mes anterior. Medidos en dólares, los precios que se forman en pesos caen de golpe esos meses, y esa caída domina las varianzas y las correlaciones. Sin esos meses, la matriz mira el movimiento propio de cada precio.';
+  else st.innerHTML='Entran todos los meses, también <b>'+listaMeses(saltosVentana)+'</b>, en que el A3500 promedio subió 10% o más. Medidos en dólares, los precios en pesos caen de golpe esos meses y empujan las correlaciones hacia arriba.';
 }
 
 /* ================= PASO 1: SMALL MULTIPLES ================= */
 var smPanels=[];
 function renderSmall(){
-  var cont=document.getElementById('small');cont.innerHTML='';smPanels=[];
+  var cont=document.getElementById('small');cont.innerHTML='';smPanels=[];cont.classList.toggle('c4',N===8);
   var W=300,H=130,ml=38,mr=8,mt=8,mb=20,pw=W-ml-mr,ph=H-mt-mb,NM=MESES.length;
   var X=function(t){return ml+pw*t/(NM-1);};
+  var cadaAnio=NM<=84;   // con pocos años se rotula cada enero; con la historia larga, cada cinco años
   VARS.forEach(function(v,i){
     var d=document.createElement('div');d.className='panel'+(fijo[i]?' fijo':'');
     var hd=document.createElement('div');hd.className='panel-hd';
@@ -307,7 +375,11 @@ function renderSmall(){
     var Y=function(val){return mt+ph*(1-(val-y0)/(y1-y0));};
     tk.ticks.forEach(function(tv){el('line',{x1:ml,x2:W-mr,y1:Y(tv),y2:Y(tv),stroke:'var(--grid)','stroke-width':1},svg);
       txt(svg,ml-5,Y(tv)+3.5,fmt(tv,tk.step<1?(tk.step<0.1?2:1):0),{'text-anchor':'end','font-size':9.5});});
-    MESES.forEach(function(m,t){var y=+m.slice(0,4);if(m.slice(5)==='01'&&y%5===0)txt(svg,X(t),H-5,String(y),{'text-anchor':'middle','font-size':9.5});});
+    MESES.forEach(function(m,t){var y=+m.slice(0,4);if(m.slice(5)==='01'&&(cadaAnio||y%5===0))txt(svg,X(t),H-5,String(y),{'text-anchor':'middle','font-size':9.5});});
+    // meses de salto del dólar que quedan fuera del análisis: banda sombreada
+    var dx=pw/(NM-1)/2;
+    MESES.forEach(function(m,t){if(!EXCL[m])return;var a=Math.max(ml,X(t)-Math.max(dx,0.8)),b=Math.min(W-mr,X(t)+Math.max(dx,0.8));
+      el('rect',{x:a,y:mt,width:b-a,height:ph,fill:'rgba(220,232,245,.13)'},svg);});
     el('line',{x1:ml,x2:W-mr,y1:mt+ph,y2:mt+ph,stroke:'var(--axis)','stroke-width':1},svg);
     // promedio de campaña (lo que entra en la frecuencia por campaña)
     if(freq==='campania')Object.keys(campProm[i]).forEach(function(c){var t0=MESES.indexOf(c+'-07');if(t0<0)return;
@@ -332,7 +404,7 @@ function marcarMes(t){
     if(p.s[t]==null){p.dot.setAttribute('visibility','hidden');p.hd.textContent=mesLbl(MESES[t])+': sin dato';return;}
     p.dot.setAttribute('cx',p.X(t));p.dot.setAttribute('cy',p.Y(p.s[t]));p.dot.setAttribute('visibility','visible');
     var ch='';
-    if(freq==='mensual'){if(t>0&&p.s[t-1]>0)ch=' ('+pct(Math.log(p.s[t]/p.s[t-1]),0)+')';}
+    if(freq==='mensual'){if(t>0&&p.s[t-1]>0)ch=' ('+pct(Math.log(p.s[t]/p.s[t-1]),0)+')'+(EXCL[MESES[t]]?' · fuera':'');}
     else{var y=+MESES[t].slice(0,4),c=+MESES[t].slice(5,7)>=7?y:y-1,cp=campProm[p.i];
       if(cp[c]&&cp[c-1])ch=' · '+campLbl(c)+' '+pct(Math.log(cp[c]/cp[c-1]),0);}
     p.hd.textContent=mesLbl(MESES[t])+': '+fmt(p.s[t],p.v.dec)+ch;
@@ -422,19 +494,24 @@ function renderScatter(){
 }
 
 /* ================= PASO 3: ESCENARIO ================= */
-// cada supuesto: [por campaña, mensual] (un mes se mueve bastante menos que una campaña)
+// cada supuesto: [por campaña, mensual] (un mes se mueve bastante menos que una campaña).
+// Los de leche y hacienda solo existen en los últimos 5 años, que son mensuales.
 var PRESETS=[
-  {nom:'Baja de la soja',set:{psoja:[-0.20,-0.08]}},
+  {nom:'Baja de la soja',set:{psoja:[-0.20,-0.07]}},
   {nom:'Granos en baja',set:{psoja:[-0.15,-0.06],pmaiz:[-0.15,-0.06],ptrigo:[-0.15,-0.06]}},
   {nom:'Suba de la urea',set:{urea:[0.30,0.10]}},
-  {nom:'Suba del glifosato',set:{glifo:[0.25,0.10]}},
+  {nom:'Suba del glifosato',set:{glifo:[0.25,0.09]}},
   {nom:'Soja baja + urea alta',set:{psoja:[-0.15,-0.06],urea:[0.20,0.08]}},
+  {nom:'Baja de la leche',set:{leche:[null,-0.04]}},
+  {nom:'Suba del ternero',set:{ternero:[null,0.08]}},
+  {nom:'Maíz caro para tambo y feedlot',set:{pmaiz:[0.20,0.06]},solo:'5a'},
   {nom:'Limpiar',set:{}}
 ];
 var ctlRows=[];
 function renderCtls(){
   var p=document.getElementById('presets');p.innerHTML='';
-  PRESETS.forEach(function(pr){var b=document.createElement('button');b.className='btn';b.textContent=pr.nom;
+  var activas={};VARS.forEach(function(v){activas[v.id]=true;});
+  PRESETS.filter(function(pr){return (!pr.solo||pr.solo===ventana)&&Object.keys(pr.set).every(function(id){return activas[id];});}).forEach(function(pr){var b=document.createElement('button');b.className='btn';b.textContent=pr.nom;
     b.onclick=function(){VARS.forEach(function(v,i){fijo[i]=v.id in pr.set;valFijo[i]=fijo[i]?pr.set[v.id][freq==='mensual'?1:0]:0;});actualizarEscenario();};p.appendChild(b);});
   var c=document.getElementById('ctls');c.innerHTML='';ctlRows=[];
   VARS.forEach(function(v,i){
@@ -540,11 +617,15 @@ function renderFormula(res){
 // aporta cov(k,j)·w_k a cada columna j. La suma de la columna j es lo esperable
 // para j (y da el supuesto si j está fijada). Con una sola fila, el aporte es β·s.
 var hov3d=null, drag3d=null, vista='pasos', peso=new Array(N).fill(0);
-var ISO={A:52, PX:2.2, RT:N+0.45};    // medio ancho de celda; px por 1% (según frecuencia); fila de totales
-ISO.B=ISO.A*Math.tan(Math.PI/6);
-ISO.HMAX=170; ISO.ML=96; ISO.MT=30;
-ISO.OY=ISO.MT+N*ISO.B+ISO.HMAX;
-ISO.W=ISO.ML+(N+ISO.RT+1)*ISO.A+24; ISO.H=ISO.OY+(ISO.RT+1)*ISO.B+ISO.HMAX+10;
+var ISO={PX:5.5};    // px por 1% (según frecuencia)
+function isoConfig(){ // medio ancho de celda (más chico con ocho variables) y fila de totales
+  ISO.A=N>6?44:52; ISO.RT=N+0.45; ISO.B=ISO.A*Math.tan(Math.PI/6);
+  ISO.HMAX=170; ISO.ML=96; ISO.MT=30;
+  ISO.OY=ISO.MT+N*ISO.B+ISO.HMAX;
+  ISO.W=ISO.ML+(N+ISO.RT+1)*ISO.A+24; ISO.H=ISO.OY+(ISO.RT+1)*ISO.B+ISO.HMAX+10;
+  if(svg3d)svg3d.setAttribute('viewBox','0 0 '+ISO.W+' '+ISO.H);
+}
+isoConfig();
 function isoP(r,c,h){return [ISO.ML+(c+r)*ISO.A, ISO.OY+(r-c)*ISO.B-(h||0)];}
 function poly(par,pts,at){return el('polygon',Object.assign({points:pts.map(function(p){return p[0].toFixed(1)+','+p[1].toFixed(1);}).join(' ')},at),par);}
 function sombra(hex,f){var n=[1,3,5].map(function(k){return Math.round(parseInt(hex.substr(k,2),16)*f);});return 'rgb('+n.join(',')+')';}
@@ -663,7 +744,7 @@ function render3d(){
 /* ================= TABLA ================= */
 function renderTabla(){
   var h='<table><thead><tr><th>'+(freq==='mensual'?'Mes':'Campaña')+'</th>'+VARS.map(function(v){return '<th>'+v.corto+'</th>';}).join('')+'</tr></thead><tbody>';
-  for(var t=0;t<shocks[0].length;t++)h+='<tr><td>'+obsLbl[t]+'</td>'+VARS.map(function(_,i){return '<td>'+pct(shocks[i][t])+'</td>';}).join('')+'</tr>';
+  filasTabla.forEach(function(f){h+='<tr'+(f.excl?' class="excl"':'')+'><td>'+f.lbl+(f.excl?' · salto del dólar':'')+'</td>'+f.vals.map(function(x){return '<td>'+pct(x)+'</td>';}).join('')+'</tr>';});
   h+='<tr class="stat"><td>Media</td>'+VARS.map(function(_,i){return '<td>'+pct(media(shocks[i]))+'</td>';}).join('')+'</tr>';
   h+='<tr class="stat"><td>σ (desvío)</td>'+VARS.map(function(_,i){return '<td>'+fmt(SD[i]*100,1)+'%</td>';}).join('')+'</tr>';
   h+='<tr class="stat"><td>Varianza (%²)</td>'+VARS.map(function(_,i){return '<td>'+fmt(COV[i][i]*1e4,0)+'</td>';}).join('')+'</tr>';
@@ -675,26 +756,48 @@ var rzT;addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(fu
 function todo(){calcularShocks();textosFreq();renderSmall();renderHeat();renderScatter();actualizarEscenario();renderTabla();}
 document.querySelectorAll('[data-modo]').forEach(function(b){b.onclick=function(){modoHeat=b.dataset.modo;
   document.querySelectorAll('[data-modo]').forEach(function(x){x.classList.toggle('on',x===b);});renderHeat();};});
-function ponerFreq(f){
-  // al cambiar de frecuencia, los supuestos se reescalan por σ (un −1σ sigue siendo −1σ)
-  var sd0=SD?SD.slice():null;freq=f;ISO.PX=f==='mensual'?5.5:2.2;
-  document.querySelectorAll('[data-freq]').forEach(function(x){x.classList.toggle('on',x.dataset.freq===f);});
-  calcularShocks();
-  if(sd0)VARS.forEach(function(_,i){if(fijo[i])valFijo[i]=Math.max(-rango(),Math.min(rango(),Math.round(valFijo[i]/sd0[i]*SD[i]*100)))/100;});
+// al cambiar de frecuencia o de historia, los supuestos se reescalan por σ (un −1σ sigue siendo −1σ)
+function sdPorId(){var o={};if(SD)VARS.forEach(function(v,i){o[v.id]=SD[i];});return o;}
+function reescalar(sd0){VARS.forEach(function(v,i){if(fijo[i]&&sd0[v.id])valFijo[i]=Math.max(-rango(),Math.min(rango(),Math.round(valFijo[i]/sd0[v.id]*SD[i]*100)))/100;});}
+function aplicarFreq(f){freq=f;if(ventana==='larga')freqLarga=f;ISO.PX=f==='mensual'?5.5:2.2;
+  document.querySelectorAll('[data-freq]').forEach(function(x){x.classList.toggle('on',x.dataset.freq===f);});}
+function ponerFreq(f){var sd0=sdPorId();aplicarFreq(f);calcularShocks();reescalar(sd0);todo();}
+function ponerVentana(w){
+  var sd0=sdPorId(),antes={};VARS.forEach(function(v,i){antes[v.id]={f:fijo[i],v:valFijo[i]};});
+  ventana=w;VARS=TODAS.filter(function(v){return VENTANAS[w].vars.indexOf(v.id)>=0;});N=VARS.length;
+  fijo=VARS.map(function(v){return !!(antes[v.id]&&antes[v.id].f);});
+  valFijo=VARS.map(function(v){return antes[v.id]?antes[v.id].v:0;});
+  esperado=new Array(N).fill(0);sdCond=new Array(N).fill(0);peso=new Array(N).fill(0);
+  if(par[0]>=N||par[1]>=N)par=[0,1];
+  document.querySelectorAll('[data-ventana]').forEach(function(x){x.classList.toggle('on',x.dataset.ventana===w);});
+  document.getElementById('grupoFreq').hidden=w!=='larga';
+  aplicarFreq(w==='larga'?freqLarga:'mensual');
+  prepararNiveles();isoConfig();renderCtls();calcularShocks();reescalar(sd0);
+  // si lo fijado no existe en esta historia (leche o hacienda), vuelve el escenario inicial
+  if(!fijo.some(Boolean)){fijo[0]=true;valFijo[0]=freq==='mensual'?-0.07:-0.20;}
   todo();
 }
 document.querySelectorAll('[data-freq]').forEach(function(b){b.onclick=function(){if(b.dataset.freq!==freq)ponerFreq(b.dataset.freq);};});
+document.querySelectorAll('[data-ventana]').forEach(function(b){b.onclick=function(){if(b.dataset.ventana!==ventana)ponerVentana(b.dataset.ventana);};});
+// los meses de salto entran o salen sin reescalar los supuestos: la escala (mensual) es la misma
+document.querySelectorAll('[data-saltos]').forEach(function(b){b.onclick=function(){var ex=b.dataset.saltos==='excluir';if(ex===excluirSaltos)return;
+  excluirSaltos=ex;document.querySelectorAll('[data-saltos]').forEach(function(x){x.classList.toggle('on',x===b);});todo();};});
 document.querySelectorAll('[data-vista]').forEach(function(b){b.onclick=function(){vista=b.dataset.vista;
   document.querySelectorAll('[data-vista]').forEach(function(x){x.classList.toggle('on',x===b);});
   document.getElementById('vista3d').hidden=vista!=='3d';document.getElementById('vistaPasos').hidden=vista==='3d';
   moverSelector(vista==='3d');actualizarEscenario();};});
-fijo[0]=true;valFijo[0]=-0.20;   // escenario inicial: baja de la soja (−20% por campaña)
-fetch('datos/escenarios/series_usd.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(function(d){
-  DATOS=d;
-  VARS.forEach(function(v){var s=(d.series||[]).filter(function(x){return x.id===v.id;})[0];if(!s)throw new Error('Falta la serie '+v.id);v.serie=s.serie;});
+fijo[0]=true;valFijo[0]=-0.07;   // escenario inicial: baja de la soja (−7% en un mes, cerca de −1σ)
+// Lectura pública (anon): no usa ni toca la sesión de la app.
+var sb=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+sb.from('v_precios_mensuales_usd').select('codigo,serie').then(function(res){
+  if(res.error)throw new Error(res.error.message);
+  var por={};(res.data||[]).forEach(function(s){por[s.codigo]=s.serie;});DATOS=por;
+  if(!por.a3500_mensual)throw new Error('falta el A3500 mensual');TC=por.a3500_mensual;calcularSaltos();
+  TODAS.forEach(function(v){var s=por[v.cod];if(!s||!Object.keys(s).length)throw new Error('falta la serie '+v.cod);v.serie=s;});
+  var fin=TODAS.map(function(v){return Object.keys(v.serie).sort().pop();}).sort()[0];
   var f=document.getElementById('pieFuente');
-  if(d.descargado)f.textContent=f.textContent.replace(/\.$/,'')+' (descargados el '+d.descargado.slice(8,10)+'/'+d.descargado.slice(5,7)+'/'+d.descargado.slice(0,4)+').';
-  prepararNiveles();renderCtls();init3d();todo();
+  f.textContent=f.textContent.replace(/\.$/,'')+' (las ocho series, con datos hasta '+mesLbl(fin)+').';
+  prepararNiveles();isoConfig();renderCtls();init3d();todo();
 }).catch(function(e){
   document.getElementById('small').innerHTML='<div class="cargando aviso">No se pudieron cargar las series de precios ('+e.message+').</div>';
   if(window.console)console.error(e);
