@@ -29,10 +29,9 @@
       «Descargar PNG» guarda todo el panel como imagen, tal como se ve (grano
       elegido y ancho de pantalla), con una línea de fuente y fecha al pie. La
       librería (js/html-to-image.min.js, copia local) se baja recién al primer clic.
-      Riesgo país y TAMAR: gráfico de serie temporal con las dos en un mismo
-      eje, en base 100 (el primer día del período con dato de las dos vale 100).
-      Muestra cuánto subió o bajó cada una; los niveles (pb y %) van en los
-      recuadros y en el cursor. El riesgo país es el EMBI de J.P. Morgan que
+      Riesgo país y TAMAR: gráfico de serie temporal con las dos superpuestas,
+      riesgo país en el eje izquierdo (pb) y TAMAR en el derecho (% n.a.), con la
+      grilla compartida y un solo cursor. El riesgo país es el EMBI de J.P. Morgan que
       publica ArgentinaDatos con datos de Ámbito (Edge Function
       actualizar-riesgo-pais); la TAMAR, la de bancos privados del BCRA. Las dos
       salen de bcra_observaciones, filtradas por el rango plausible de la serie.
@@ -289,7 +288,7 @@
                 <div id="rp-svg"></div>
                 <div class="rp-tip no-png" id="rp-tip" role="status" aria-live="polite" hidden></div>
             </div>
-            <p class="rp-nota" id="rp-ayuda">Las dos líneas en base 100: cada una muestra cuánto subió o bajó desde el primer día del período en que hay dato de las dos. Un riesgo país en 94 está un 6% más bajo que ese día. No compara niveles: los puntos básicos del riesgo país y el porcentaje de la TAMAR no se miden en la misma unidad. Con el mouse, el dedo o las flechas del teclado se ve el valor de cada día.</p>
+            <p class="rp-nota" id="rp-ayuda">Riesgo país en el eje izquierdo, en puntos básicos, y TAMAR en el derecho, en % nominal anual. Las dos escalas son independientes: que las líneas se crucen o se separen no significa nada; lo que sirve es ver cuándo suben o bajan juntas. Con el mouse, el dedo o las flechas del teclado se ve el valor de cada día.</p>
             <details class="rp-tabla no-png"><summary>Ver los datos del gráfico</summary><div class="tabla-scroll" id="rp-tabla"></div></details>
         </div>
     </section>
@@ -986,13 +985,14 @@ async function todas(armar) {
 }
 
 // ── Riesgo país y TAMAR ──────────────────────────────────────────────
-// Las dos series en un mismo eje, en base 100: el primer día del período con dato de las dos vale 100 y cada
-// línea muestra cuánto subió o bajó desde ahí. Un eje para cada una (pb y %) inventaría relaciones según cómo
-// se elijan las escalas; así se compara el movimiento, y los niveles van en los recuadros y en el cursor.
+// Las dos superpuestas, cada una con su eje: riesgo país a la izquierda (pb) y TAMAR a la derecha (% n.a.). Lo
+// pidió Santi después de ver base 100 (la TAMAR quedaba chata: en un año se mueve un 10% y el riesgo país, un 80%)
+// y dos franjas. Para que no se lea de más: las dos escalas comparten las líneas de la grilla, cada eje lleva su
+// nombre con el color de su línea, y la nota aclara que un cruce entre las líneas no significa nada.
 // Colores validados contra el fondo oscuro (banda de luminosidad, daltonismo y contraste).
 const RP_SERIES = [
-    { cod: 'riesgo_pais', nombre: 'Riesgo país', corto: 'R. país', color: '#c49119' },
-    { cod: 'tamar_priv', nombre: 'TAMAR', corto: 'TAMAR', color: '#4a98dc' },
+    { cod: 'riesgo_pais', nombre: 'Riesgo país', unidad: 'pb', color: '#c49119' },
+    { cod: 'tamar_priv', nombre: 'TAMAR', unidad: '% n.a.', color: '#4a98dc' },
 ];
 const RP_RANGOS = [[3, '3M', '3 meses'], [6, '6M', '6 meses'], [12, '1A', '1 año'], [24, '2A', '2 años']];
 const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -1006,26 +1006,21 @@ function mesesAntes(iso, n) {
     return new Date(Date.UTC(y, m - 1 - n, Math.min(d, ult))).toISOString().slice(0, 10);
 }
 const tISO = f => Date.parse(f + 'T00:00:00Z');
+const valorRP = (cod, v) => cod === 'riesgo_pais' ? `${fmt(v, 0)} pb` : `${fmt(v, 2)}%`;
+const signoPct = r => `${r > 0 ? '+' : r < 0 ? '−' : ''}${fmt(Math.abs(r) * 100, 1)}%`;
 
 // Cálculo puro (window.CTXRiesgo, para las pruebas). series: { riesgo_pais: [[fecha, valor]…], tamar_priv: […] }.
 const Riesgo = {
+    // Período: de n meses antes del último dato (de cualquiera de las dos) hasta ese dato.
     modelo(series, meses) {
         const rp = series.riesgo_pais || [], ta = series.tamar_priv || [];
         if (!rp.length) return null;
         const fin = [rp[rp.length - 1][0], ta.length ? ta[ta.length - 1][0] : ''].sort().pop();
         const inicio = mesesAntes(fin, meses);
-        const en = { riesgo_pais: rp.filter(p => p[0] >= inicio && p[0] <= fin), tamar_priv: ta.filter(p => p[0] >= inicio && p[0] <= fin) };
-        // Base: el primer día del período con dato de las dos. Si la TAMAR no tiene datos en el período, el riesgo
-        // país se mide desde su primer dato (y se avisa).
-        const fechasT = new Set(en.tamar_priv.map(p => p[0]));
-        const comun = en.riesgo_pais.find(p => fechasT.has(p[0]));
-        const base = comun ? comun[0] : null;
-        const out = { fin, inicio, base, meses, series: [] };
+        const out = { fin, inicio, meses, series: [] };
         for (const s of RP_SERIES) {
-            const pts = en[s.cod];
-            if (!pts.length || (base === null && s.cod !== 'riesgo_pais')) { out.series.push({ ...s, puntos: [], base: null, ultimo: null }); continue; }
-            const pb = base ? pts.find(p => p[0] === base) : pts[0];
-            out.series.push({ ...s, base: pb, ultimo: pts[pts.length - 1], puntos: pts.map(([f, v]) => [f, v, v / pb[1] * 100]) });
+            const pts = (series[s.cod] || []).filter(p => p[0] >= inicio && p[0] <= fin);
+            out.series.push({ ...s, puntos: pts, primero: pts[0] || null, ultimo: pts[pts.length - 1] || null });
         }
         out.fechas = [...new Set(out.series.flatMap(x => x.puntos.map(p => p[0])))].sort();
         out.tiempos = out.fechas.map(tISO);
@@ -1039,6 +1034,28 @@ const Riesgo = {
         while (a < b) { const c = (a + b) >> 1; if (puntos[c][0] < f) a = c + 1; else b = c; }
         const cand = [puntos[a], puntos[a - 1]].filter(Boolean).sort((x, y) => Math.abs(tISO(x[0]) - t) - Math.abs(tISO(y[0]) - t))[0];
         return Math.abs(tISO(cand[0]) - t) <= 4 * 86400000 ? cand : null;
+    },
+    // Escala del eje izquierdo: valores redondos que cubren el mínimo y el máximo con un poco de aire. No arranca en
+    // cero: en una línea importa el movimiento. Las divisiones dependen del alto (una cada ~30 px).
+    escala(vals, alto) {
+        let lo = Math.min(...vals), hi = Math.max(...vals);
+        const aire = Math.max((hi - lo) * 0.1, Math.abs(hi) * 0.02, 0.01);
+        lo -= aire; hi += aire;
+        const paso = pasoRedondo((hi - lo) / Math.max(2, Math.floor((alto || 120) / 30)));
+        return { lo: Math.floor(lo / paso) * paso, hi: Math.ceil(hi / paso) * paso, paso };
+    },
+    // Escala del eje derecho con las mismas n divisiones que el izquierdo, para que los dos compartan la grilla:
+    // el paso redondo más chico que cubre el rango.
+    escalaAlineada(vals, n) {
+        let lo = Math.min(...vals), hi = Math.max(...vals);
+        const aire = Math.max((hi - lo) * 0.1, Math.abs(hi) * 0.02, 0.01);
+        lo -= aire; hi += aire;
+        let paso = pasoRedondo((hi - lo) / n);
+        for (let k = 0; k < 30; k++, paso = pasoRedondo(paso * 1.01)) {
+            const base = Math.floor(lo / paso) * paso;
+            if (base + n * paso >= hi - 1e-9) return { lo: base, hi: base + n * paso, paso };
+        }
+        return { lo, hi, paso: (hi - lo) / n };
     },
     // Último dato de cada mes, del más reciente al más viejo (para la tabla).
     meses(M) {
@@ -1054,51 +1071,51 @@ const Riesgo = {
 window.CTXRiesgo = Riesgo;
 Riesgo.estado = () => RP;   // para las pruebas: datos cargados, período y modelo dibujado
 
-const signoPct = r => `${r > 0 ? '+' : r < 0 ? '−' : ''}${fmt(Math.abs(r) * 100, 1)}%`;
-const valorRP = (cod, v) => cod === 'riesgo_pais' ? `${fmt(v, 0)} pb` : `${fmt(v, 2)}%`;
-
 function ariaRiesgo(M) {
-    const partes = M.series.filter(s => s.ultimo).map(s => `${s.nombre}: ${valorRP(s.cod, s.ultimo[1])} el ${fechaLarga(s.ultimo[0])}, índice ${fmt(s.puntos[s.puntos.length - 1][2], 1)}`);
-    return `Riesgo país y TAMAR en base 100${M.base ? ' (100 = ' + fechaLarga(M.base) + ')' : ''}, del ${fechaLarga(M.inicio)} al ${fechaLarga(M.fin)}. ${partes.join('. ')}.`;
+    const partes = M.series.filter(s => s.ultimo).map(s => `${s.nombre}: ${valorRP(s.cod, s.ultimo[1])} el ${fechaLarga(s.ultimo[0])}, ${signoPct(s.ultimo[1] / s.primero[1] - 1)} desde el ${fechaLarga(s.primero[0])}`);
+    return `Riesgo país (eje izquierdo, pb) y TAMAR (eje derecho, %), del ${fechaLarga(M.inicio)} al ${fechaLarga(M.fin)}. ${partes.join('. ')}.`;
 }
 
 function caminoRP(puntos, X, Y) {
     let d = '', prev = null;
     for (const p of puntos) {
         const corte = !prev || tISO(p[0]) - tISO(prev[0]) > 10 * 86400000;   // un hueco largo no se une
-        d += `${corte ? 'M' : 'L'}${X(p[0]).toFixed(1)},${Y(p[2]).toFixed(1)}`;
+        d += `${corte ? 'M' : 'L'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`;
         prev = p;
     }
     return d;
 }
 
+// Decimales que necesita un paso (2,5 → 1), para que ninguna marca del eje se muestre redondeada.
+const decPaso = paso => [0, 1, 2].find(d => Math.abs(paso * 10 ** d - Math.round(paso * 10 ** d)) < 1e-9) ?? 2;
+
 function svgRiesgo(M, ancho) {
-    const W = Math.max(280, Math.round(ancho)), chico = W < 460, H = chico ? 220 : 264, fs = chico ? 10 : 11;
-    const conDatos = M.series.filter(s => s.puntos.length);
-    // Al final de cada línea, su índice y su nombre; el margen derecho se ajusta a la etiqueta más larga.
-    const etq = conDatos.map(se => {
-        const v = fmt(se.puntos[se.puntos.length - 1][2], 1), n = chico ? se.corto : se.nombre;
-        return { se, v, n, w: anchoTexto(v, fs, 700) + anchoTexto(' ' + n, fs) + 2 };
-    });
-    const m = { l: 34, r: Math.ceil(Math.max(0, ...etq.map(e => e.w))) + 14, t: 12, b: 24 };
+    const W = Math.max(280, Math.round(ancho)), chico = W < 460, fs = chico ? 10 : 11;
+    const [rp, ta] = M.series, conTA = ta.puntos.length > 0;
+    const H = chico ? 236 : 286;
+    const m = { l: chico ? 40 : 46, r: conTA ? (chico ? 38 : 46) : 12, t: 26, b: 24 };
     const pw = W - m.l - m.r, ph = H - m.t - m.b;
     const t0 = tISO(M.inicio), t1 = tISO(M.fin);
     const X = f => m.l + (tISO(f) - t0) / Math.max(1, t1 - t0) * pw;
-    const ys = conDatos.flatMap(se => se.puntos.map(p => p[2]));
-    let lo = Math.min(100, ...ys), hi = Math.max(100, ...ys);
-    const holgura = Math.max((hi - lo) * 0.08, 1);
-    lo -= holgura; hi += holgura;
-    const paso = pasoRedondo((hi - lo) / 4);
-    lo = Math.floor(lo / paso) * paso; hi = Math.ceil(hi / paso) * paso;
-    const Y = v => m.t + (1 - (v - lo) / (hi - lo)) * ph;
-    const dec = paso < 1 ? 1 : 0;
+    const eI = Riesgo.escala(rp.puntos.map(p => p[1]), ph), n = Math.round((eI.hi - eI.lo) / eI.paso);
+    const eD = conTA ? Riesgo.escalaAlineada(ta.puntos.map(p => p[1]), n) : null;
+    const YI = v => m.t + (1 - (v - eI.lo) / (eI.hi - eI.lo)) * ph;
+    const YD = eD ? v => m.t + (1 - (v - eD.lo) / (eD.hi - eD.lo)) * ph : null;
     let s = `<svg class="rp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(ariaRiesgo(M))}">`;
-    for (let v = lo; v <= hi + paso / 1000; v += paso) {
-        const y = Y(v).toFixed(1), cien = Math.abs(v - 100) < paso / 1000;
-        s += `<line x1="${m.l}" y1="${y}" x2="${W - m.r + 4}" y2="${y}" stroke="rgba(255,255,255,${cien ? 0.32 : 0.07})"${cien ? ' stroke-dasharray="3 3"' : ''}></line>`
-           + `<text x="${m.l - 6}" y="${(+y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#9fb3c8">${fmt(v, dec)}</text>`;
+    // Nombre de cada eje, arriba, con una muestra del color de su línea.
+    s += `<line x1="${m.l}" y1="${m.t - 14}" x2="${m.l + 14}" y2="${m.t - 14}" stroke="${rp.color}" stroke-width="2" stroke-linecap="round"></line>`
+       + `<text class="rp-eje" x="${m.l + 19}" y="${m.t - 10}" font-size="${fs}" fill="#a9bccf"><tspan font-weight="700" fill="#dce8f5">${rp.nombre}</tspan> · ${rp.unidad}</text>`;
+    if (conTA) s += `<line x1="${W - m.r - 14}" y1="${m.t - 14}" x2="${W - m.r}" y2="${m.t - 14}" stroke="${ta.color}" stroke-width="2" stroke-linecap="round"></line>`
+       + `<text class="rp-eje" x="${W - m.r - 19}" y="${m.t - 10}" text-anchor="end" font-size="${fs}" fill="#a9bccf"><tspan font-weight="700" fill="#dce8f5">${ta.nombre}</tspan> · ${ta.unidad}</text>`;
+    // Grilla compartida: cada línea lleva el valor del eje izquierdo y, si hay TAMAR, el del derecho.
+    const dI = decPaso(eI.paso), dD = eD ? decPaso(eD.paso) : 0;
+    for (let k = 0; k <= n; k++) {
+        const y = (m.t + (1 - k / n) * ph).toFixed(1);
+        s += `<line x1="${m.l}" y1="${y}" x2="${W - m.r}" y2="${y}" stroke="rgba(255,255,255,.07)"></line>`
+           + `<text x="${m.l - 6}" y="${(+y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#9fb3c8">${fmt(eI.lo + k * eI.paso, dI)}</text>`;
+        if (eD) s += `<text x="${W - m.r + 6}" y="${(+y + 3.5).toFixed(1)}" text-anchor="start" font-size="10" fill="#9fb3c8">${fmt(eD.lo + k * eD.paso, dD)}%</text>`;
     }
-    // Eje X: el día 1 de cada mes, cada 1, 2, 3, 6 o 12 meses según el ancho.
+    // Meses: una marca abajo (cada 1, 2, 3, 6 o 12 meses según el ancho).
     const pasoM = [1, 2, 3, 6, 12].find(k => M.meses / k <= Math.max(2, Math.floor(pw / 72))) || 12;
     let [ya, ma] = M.inicio.split('-').map(Number);
     for (let k = 0; k < 40; k++, ma++) {
@@ -1110,25 +1127,19 @@ function svgRiesgo(M, ancho) {
         s += `<line x1="${x.toFixed(1)}" y1="${m.t + ph}" x2="${x.toFixed(1)}" y2="${m.t + ph + 4}" stroke="rgba(255,255,255,.25)"></line>`
            + `<text x="${x.toFixed(1)}" y="${H - 6}" text-anchor="${ancla}" font-size="10" fill="#9fb3c8">${MES3[ma - 1]}-${String(ya).slice(2)}</text>`;
     }
-    // Líneas: la TAMAR abajo y el riesgo país arriba, cada una con un borde del color del fondo para que se lean al cruzarse.
-    for (const se of conDatos.slice().reverse()) {
-        const d = caminoRP(se.puntos, X, Y);
+    // Líneas: la TAMAR abajo y el riesgo país arriba, cada una con un borde del color del fondo para que se lean al
+    // cruzarse, y un punto en su último dato.
+    for (const [se, Y] of [[ta, YD], [rp, YI]]) {
+        if (!se.puntos.length || !Y) continue;
+        const d = caminoRP(se.puntos, X, Y), u = se.ultimo;
         s += `<path d="${d}" fill="none" stroke="${RP_FONDO}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path>`
-           + `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>`;
-    }
-    // Punto y etiqueta al final de cada línea; si dos etiquetas se pisan, se separan.
-    const finales = etq.map(e => { const p = e.se.puntos[e.se.puntos.length - 1]; return { ...e, x: X(p[0]), y: Y(p[2]) }; }).sort((a, b) => a.y - b.y);
-    finales.forEach((f, i) => { f.ly = i ? Math.max(f.y, finales[i - 1].ly + fs + 3) : f.y; });
-    const sobra = Math.max(0, ...finales.map(f => f.ly - (m.t + ph)));
-    for (const f of finales) {
-        const ly = f.ly - sobra;
-        s += `<circle cx="${f.x.toFixed(1)}" cy="${f.y.toFixed(1)}" r="3.5" fill="${f.se.color}" stroke="${RP_FONDO}" stroke-width="2"></circle>`
-           + `<text x="${(f.x + 7).toFixed(1)}" y="${(ly + fs * 0.35).toFixed(1)}" font-size="${fs}" fill="#dce8f5"><tspan font-weight="700">${f.v}</tspan><tspan fill="#a9bccf"> ${esc(f.n)}</tspan></text>`;
+           + `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>`
+           + `<circle class="rp-final" cx="${X(u[0]).toFixed(1)}" cy="${Y(u[1]).toFixed(1)}" r="3.5" fill="${se.color}" stroke="${RP_FONDO}" stroke-width="2"></circle>`;
     }
     // Cursor: oculto hasta que se pasa el mouse o el dedo, o se usan las flechas.
     s += `<g class="rp-cursor" visibility="hidden"><line class="rp-cl" x1="0" x2="0" y1="${m.t}" y2="${m.t + ph}" stroke="rgba(255,255,255,.5)" stroke-width="1"></line>`
-       + conDatos.map(se => `<circle class="rp-cp" data-cod="${se.cod}" r="4.5" fill="${se.color}" stroke="${RP_FONDO}" stroke-width="2"></circle>`).join('') + '</g>';
-    return { svg: s + '</svg>', X, Y, m, W, pw, t0, t1 };
+       + [[rp, YI], [ta, YD]].filter(([se, Y]) => se.puntos.length && Y).map(([se]) => `<circle class="rp-cp" data-cod="${se.cod}" r="4.5" fill="${se.color}" stroke="${RP_FONDO}" stroke-width="2"></circle>`).join('') + '</g>';
+    return { svg: s + '</svg>', X, Ys: { riesgo_pais: YI, tamar_priv: YD }, m, W, H, pw, ph, t0, t1 };
 }
 
 function pintarRiesgo() {
@@ -1145,13 +1156,11 @@ function actualizarRiesgo() {
     if (!M) return;
     RP.cursor = null;
     document.querySelectorAll('#rp-rangos .rp-rango').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.m) === RP.meses)));
-    document.getElementById('rp-base').textContent = M.base
-        ? `Base 100 = ${fechaLarga(M.base)}, primer día del período con dato de las dos`
-        : 'Sin datos de TAMAR en el período: el riesgo país se mide desde su primer dato';
+    document.getElementById('rp-base').textContent = `Del ${fechaLarga(M.inicio)} al ${fechaLarga(M.fin)}`;
     document.getElementById('rp-cifras').innerHTML = M.series.map(se => {
         const k = `<div class="rp-k"><i class="rp-linea" style="border-color:${se.color}"></i><b>${se.nombre}</b>${se.ultimo ? `<span>${fechaLarga(se.ultimo[0])}</span>` : ''}</div>`;
         if (!se.ultimo) return `<div class="rp-cifra">${k}<div class="rp-v">s/d</div><div class="rp-var">Sin datos en el período</div></div>`;
-        const [, v] = se.ultimo, [fb, vb] = se.base, dif = v - vb, esRP = se.cod === 'riesgo_pais';
+        const [, v] = se.ultimo, [fb, vb] = se.primero, dif = v - vb, esRP = se.cod === 'riesgo_pais';
         const valor = esRP ? `${fmt(v, 0)}<small>pb</small>` : `${fmt(v, 2)}<small>% n.a.</small>`;
         const abs = `${dif > 0 ? '+' : dif < 0 ? '−' : ''}${esRP ? fmt(Math.abs(dif), 0) + ' pb' : fmt(Math.abs(dif), 2) + ' pp'}`;
         const flecha = Math.abs(dif) < 1e-9 ? '=' : dif > 0 ? '▲' : '▼';
@@ -1159,10 +1168,9 @@ function actualizarRiesgo() {
     }).join('');
     const filas = Riesgo.meses(M).map(([mes, f]) => {
         const [y, mm] = mes.split('-').map(Number), rp = f.riesgo_pais, ta = f.tamar_priv;
-        const celda = p => p ? `${p === rp ? fmt(p[1], 0) : fmt(p[1], 2)}<span>${fmt(p[2], 1)}</span>` : '—';
-        return `<tr><td>${MES3[mm - 1]}-${String(y).slice(2)}<span>${fechaCorta((rp || ta)[0])}</span></td><td>${celda(rp)}</td><td>${celda(ta)}</td></tr>`;
+        return `<tr><td>${MES3[mm - 1]}-${String(y).slice(2)}<span>${fechaCorta((rp || ta)[0])}</span></td><td>${rp ? fmt(rp[1], 0) : '—'}</td><td>${ta ? fmt(ta[1], 2) : '—'}</td></tr>`;
     }).join('');
-    document.getElementById('rp-tabla').innerHTML = `<table class="curva-tabla"><thead><tr><th>Mes (último dato)</th><th>Riesgo país, pb <span>índice</span></th><th>TAMAR, % <span>índice</span></th></tr></thead><tbody>${filas}</tbody></table>`;
+    document.getElementById('rp-tabla').innerHTML = `<table class="curva-tabla"><thead><tr><th>Mes (último dato)</th><th>Riesgo país, pb</th><th>TAMAR, % n.a.</th></tr></thead><tbody>${filas}</tbody></table>`;
     pintarRiesgo();
     cursorRiesgo(null);
 }
@@ -1189,9 +1197,9 @@ function cursorRiesgo(i) {
     cab.textContent = fechaLarga(f);
     tip.appendChild(cab);
     for (const se of M.series) {
-        const p = Riesgo.cercano(se.puntos, f), c = g.querySelector(`.rp-cp[data-cod="${se.cod}"]`);
+        const p = Riesgo.cercano(se.puntos, f), c = g.querySelector(`.rp-cp[data-cod="${se.cod}"]`), Y = geo.Ys[se.cod];
         if (c) {
-            if (p) { c.setAttribute('cx', geo.X(p[0]).toFixed(1)); c.setAttribute('cy', geo.Y(p[2]).toFixed(1)); c.removeAttribute('visibility'); }
+            if (p && Y) { c.setAttribute('cx', geo.X(p[0]).toFixed(1)); c.setAttribute('cy', Y(p[1]).toFixed(1)); c.removeAttribute('visibility'); }
             else c.setAttribute('visibility', 'hidden');
         }
         const fila = document.createElement('div');
@@ -1202,14 +1210,13 @@ function cursorRiesgo(i) {
         const val = document.createElement('b');
         val.textContent = p ? valorRP(se.cod, p[1]) : 's/d';
         const det = document.createElement('span');
-        det.textContent = `${se.nombre}${p ? ' · ' + fmt(p[2], 1) + (p[0] !== f ? ' (' + fechaCorta(p[0]) + ')' : '') : ''}`;
+        det.textContent = se.nombre + (p && p[0] !== f ? ` (${fechaCorta(p[0])})` : '');
         fila.append(linea, val, det);
         tip.appendChild(fila);
     }
     tip.hidden = false;
     // El recuadro va a la derecha del cursor, o a la izquierda si no entra.
-    const cont = document.getElementById('rp-graf'), esc_ = cont.clientWidth / geo.W, px = x * esc_;
-    const w = tip.offsetWidth;
+    const cont = document.getElementById('rp-graf'), px = x * cont.clientWidth / geo.W, w = tip.offsetWidth;
     tip.style.left = `${Math.round(px + 12 + w <= cont.clientWidth ? px + 12 : Math.max(0, px - 12 - w))}px`;
 }
 
