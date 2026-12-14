@@ -3206,6 +3206,43 @@ function mostrarToast(id, msg, type) {
     const ultima = filas[filas.length - 1].fecha;
     const desvio = Math.abs(Math.round((Date.parse(ultima) - Date.parse(venc)) / 864e5));
     if (desvio > 10) avisos.push(`el último pago (${bonosFecha(ultima)}) no coincide con el vencimiento (${bonosFecha(venc)})`);
+    // Control de la base CER. La base es el CER de antes de la emisión, así que:
+    //  - no puede ser mayor que el CER de hoy;
+    //  - el valor técnico que implica (100 × CER de hoy ÷ base) tiene que parecerse al precio.
+    //    En los CER del panel al 14/12/2026 el precio es entre 0,81 y 0,98 de ese valor; con la
+    //    base mal cargada de X29E7 (106,93, que era el valor técnico) daba 0,13.
+    // Un umbral fijo contra el CER no sirve: las bases legítimas van del 30% al 89% del CER de hoy.
+    // El precio sale del último cierre guardado y, si el bono todavía no tiene (recién incorporado),
+    // del último cierre que trajo la sugerencia. Si no hay ninguno, solo se controla el tope.
+    if (b.familia === 'cer') {
+      st.textContent = '⏳ Verificando la base CER…';
+      const fmt = (x) => x.toLocaleString('es-AR', { maximumFractionDigits: 2 });
+      const ser = await sb.from('bcra_series').select('id').eq('codigo', 'cer').limit(1);
+      const sid = ser.data && ser.data[0] && ser.data[0].id;
+      const ult = sid ? await sb.from('bcra_observaciones').select('fecha,valor').eq('serie_id', sid).order('fecha', { ascending: false }).limit(1) : null;
+      const cerHoy = ult && ult.data && ult.data[0] ? Number(ult.data[0].valor) : null;
+      if (cerHoy > 0) {
+        if (base > cerHoy * 1.001) {
+          avisos.push(`la base CER (${fmt(base)}) es mayor que el CER de hoy (${fmt(cerHoy)}): la base es el CER de antes de la emisión, no puede ser mayor`);
+        } else {
+          let precio = null;
+          const cot = await sb.from('bonos_cotizaciones').select('cierre_original').eq('especie', b.especie).order('fecha', { ascending: false }).limit(1);
+          if (cot.data && cot.data[0]) precio = Number(cot.data[0].cierre_original);
+          if (!(precio > 0)) {
+            // En memoria solo están las alertas abiertas, y la sugerencia de un bono ya
+            // incorporado quedó resuelta: se busca en la base, cualquiera sea su estado.
+            const sug = await sb.from('bonos_alertas').select('datos').eq('especie', b.especie).eq('tipo', 'sugerencia')
+              .order('created_at', { ascending: false }).limit(1);
+            const uc = sug.data && sug.data[0] && sug.data[0].datos ? Number(sug.data[0].datos.ultimo_cierre) : NaN;
+            if (uc > 0) precio = uc;
+          }
+          const vt = 100 * cerHoy / base;
+          if (precio > 0 && (precio / vt < 0.5 || precio / vt > 1.5)) {
+            avisos.push(`con esa base el valor técnico de hoy daría ${fmt(vt)}, y el bono cotiza ${fmt(precio)}. ¿No cargaste el valor técnico o el precio en el campo de la base? Si es así, usá «Calcular base»`);
+          }
+        }
+      }
+    }
     if (avisos.length && !confirm(`Revisá antes de guardar:\n\n- ${avisos.join('\n- ')}\n\n¿Guardar igual?`)) return;
 
     st.textContent = '⏳ Guardando…';
