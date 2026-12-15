@@ -53,7 +53,7 @@ tr.excl td:not(:first-child){text-decoration:line-through}
 svg{display:block;width:100%;height:auto;overflow:visible}
 svg text{font-family:inherit;fill:var(--text-secondary)}
 .two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
-@media (max-width:900px){.two{grid-template-columns:1fr}}
+@media (max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
 .tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
 .cell{cursor:pointer}
 #heat svg{min-width:470px}
@@ -61,7 +61,7 @@ svg text{font-family:inherit;fill:var(--text-secondary)}
 .vistas{display:flex;gap:6px;margin:2px 0 14px;flex-wrap:wrap}
 .vistas .btn{padding:9px 14px;font-size:13px}
 .v3d{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}
-@media (max-width:980px){.v3d{grid-template-columns:1fr}}
+@media (max-width:980px){.v3d{grid-template-columns:minmax(0,1fr)}}
 #lado3d .presets{margin-top:0}
 #lado3d .leg{margin:10px 0 0}
 #iso svg{touch-action:none;user-select:none;-webkit-user-select:none}
@@ -75,7 +75,7 @@ svg text{font-family:inherit;fill:var(--text-secondary)}
 .leg i.sq{width:11px;height:11px;border-radius:3px}
 .leg i.dash{background:none;border-top:2px dashed var(--text-muted);height:0}
 .esc{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:18px}
-@media (max-width:900px){.esc{grid-template-columns:1fr}}
+@media (max-width:900px){.esc{grid-template-columns:minmax(0,1fr)}}
 .ctl-row{display:grid;grid-template-columns:22px 92px 1fr 56px;align-items:center;gap:6px;padding:5px 4px;border-radius:6px;font-size:12.5px}
 .ctl-row.fijo{background:rgba(212,160,23,.08)}
 .ctl-row input[type=checkbox]{accent-color:#d4a017;width:15px;height:15px;cursor:pointer}
@@ -101,6 +101,43 @@ th:first-child,td:first-child{text-align:left}
 th{color:var(--text-secondary);font-weight:600}
 tr.stat td{color:#f0ca60;font-weight:600}
 .pie{color:var(--text-muted);font-size:11.5px;line-height:1.5;margin-top:18px}
+/* tus datos */
+.prop-hd{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-start;justify-content:space-between}
+.prop-hd>div{flex:1 1 420px}
+.prop-hd .hint{margin-bottom:0;max-width:820px}
+.prop-hd .btn{flex:none}
+.btn.prim{background:#338ced;border-color:#338ced;color:#fff}
+.btn.prim:hover{background:#4a9bf0}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.chips:empty{display:none}
+.chip{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;background:var(--surface-2);border:1px solid rgba(51,140,237,.35);border-radius:8px;padding:7px 10px;font-size:12.5px;color:var(--text-secondary)}
+.chip b{color:var(--text-primary)}
+.chip>span:nth-child(2){flex:1 1 260px}
+.chip .btn{padding:5px 10px;font-size:12px}
+.tag{display:inline-block;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;padding:2px 6px;border-radius:10px;background:rgba(51,140,237,.16);color:#9cc9f7;border:1px solid rgba(51,140,237,.35);vertical-align:1px;margin-left:6px;white-space:nowrap}
+.tag.ej{background:rgba(212,160,23,.14);color:#f0ca60;border-color:rgba(212,160,23,.35)}
+.prop-form{margin-top:12px;border-top:1px solid var(--borde);padding-top:12px}
+.prop-fila{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:10px;font-size:12.5px}
+.prop-fila label{display:flex;gap:8px;align-items:center;color:var(--text-secondary)}
+select{background:var(--surface-2);color:var(--text-primary);border:1px solid var(--borde);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px}
+textarea{width:100%;min-height:150px;background:var(--surface-2);color:var(--text-primary);border:1px solid var(--borde);border-radius:8px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.5;resize:vertical}
+textarea::placeholder{color:var(--text-muted)}
+textarea:focus,select:focus,.btn:focus-visible{outline:2px solid rgba(51,140,237,.6);outline-offset:1px}
+@media (max-width:600px){textarea,select{font-size:16px}}
+.prop-acc{display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:8px;align-items:center}
+.prop-acc small{color:var(--text-muted);font-size:12px}
+.prev{margin-top:14px}
+.prev-res{font-size:13px;line-height:1.5;color:var(--text-primary)}
+.prev-res b{font-weight:700}
+.msgs{list-style:none;margin:8px 0;display:flex;flex-direction:column;gap:5px}
+.msgs li{font-size:12.5px;line-height:1.45;padding:6px 10px;border-radius:6px}
+.msgs .err{background:rgba(235,98,99,.12);border:1px solid rgba(235,98,99,.4);color:#f6c1c1}
+.msgs .av{background:rgba(212,160,23,.1);border:1px solid rgba(212,160,23,.3);color:#f0ca60}
+.msgs .ok{background:rgba(42,184,138,.1);border:1px solid rgba(42,184,138,.35);color:#a8e6cf}
+.prev-stats{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:12.5px;color:var(--text-secondary);margin:8px 0 4px}
+.prev-stats b{color:var(--text-primary);font-variant-numeric:tabular-nums}
+#prevGraf{margin-top:8px}
 </style>
 </head>
 <body>
@@ -135,6 +172,36 @@ tr.stat td{color:#f0ca60;font-weight:600}
       <button class="btn" data-saltos="incluir">Incluidos</button>
     </div>
     <span id="saltoTxt"></span>
+  </div>
+
+  <!-- TUS DATOS: reemplazar hasta dos series por precios propios -->
+  <div class="card" id="propios">
+    <div class="prop-hd">
+      <div>
+        <h2><span class="paso">OPCIONAL</span>Tus propios precios</h2>
+        <p class="hint" id="propHint"></p>
+      </div>
+      <button class="btn" id="propAbrir" type="button">Cargar mis datos</button>
+    </div>
+    <div class="chips" id="propChips"></div>
+    <div class="prop-form" id="propForm" hidden>
+      <div class="prop-fila">
+        <label>Serie a reemplazar <select id="propSerie"></select></label>
+        <div class="freq" role="group" aria-label="Moneda de tus precios">
+          <small>Tus precios están en:</small>
+          <button class="btn on" type="button" data-moneda="ARS">Pesos</button>
+          <button class="btn" type="button" data-moneda="USD">Dólares</button>
+        </div>
+      </div>
+      <p class="hint" id="propInstr"></p>
+      <textarea id="propTexto" spellcheck="false" autocomplete="off" aria-label="Tus precios: el mes y el precio, una fila por mes"></textarea>
+      <div class="prop-acc">
+        <button class="btn" type="button" id="propEjemplo">Probar con un ejemplo inventado</button>
+        <button class="btn" type="button" id="propCancelar">Cancelar</button>
+        <small id="propEjNota"></small>
+      </div>
+      <div class="prev" id="propPrevia" aria-live="polite"></div>
+    </div>
   </div>
 
   <!-- PASO 1 -->
@@ -231,17 +298,18 @@ tr.stat td{color:#f0ca60;font-weight:600}
 'use strict';
 /* ================= DEFINICIÓN DE VARIABLES ================= */
 // Series mensuales en USD (pesos ÷ A3500 promedio del mes) de la vista v_precios_mensuales_usd de
-// Supabase, que carga la función importar-precios-agro. cod = código de la serie en la base.
+// Supabase, que carga la función importar-precios-agro. cod = código de la serie en la base;
+// tu = nombre cuando la serie es la del productor (tus propios precios); etiq = cómo se nombra en una frase.
 var SUPA_URL='https://xilkjtmaruqqodnhwkbp.supabase.co', SUPA_KEY='sb_publishable_uVUvbAkUy1zgniP0AbhTRQ_0Ku0AuOj';
 var TODAS=[
-  {id:'psoja',  cod:'soja_disponible', nom:'Precio soja',  corto:'P. soja',  uni:'USD/t',       dec:0},
-  {id:'pmaiz',  cod:'maiz_disponible', nom:'Precio maíz',  corto:'P. maíz',  uni:'USD/t',       dec:0},
-  {id:'ptrigo', cod:'trigo_disponible',nom:'Precio trigo', corto:'P. trigo', uni:'USD/t',       dec:0},
-  {id:'urea',   cod:'urea_granulada',  nom:'Urea',         corto:'Urea',     uni:'USD/t',       dec:0},
-  {id:'glifo',  cod:'glifosato_54',    nom:'Glifosato',    corto:'Glifosato',uni:'USD/L',       dec:2},
-  {id:'leche',  cod:'leche_productor', nom:'Leche',        corto:'Leche',    uni:'USD/L',       dec:3},
-  {id:'ternero',cod:'ternero_160_180', nom:'Ternero',      corto:'Ternero',  uni:'USD/kg vivo', dec:2},
-  {id:'novillo',cod:'novillo',         nom:'Novillo',      corto:'Novillo',  uni:'USD/kg vivo', dec:2}
+  {id:'psoja',  cod:'soja_disponible', nom:'Precio soja',  corto:'P. soja',  tu:'Tu soja',     etiq:'la soja',     uni:'USD/t',       dec:0},
+  {id:'pmaiz',  cod:'maiz_disponible', nom:'Precio maíz',  corto:'P. maíz',  tu:'Tu maíz',     etiq:'el maíz',     uni:'USD/t',       dec:0},
+  {id:'ptrigo', cod:'trigo_disponible',nom:'Precio trigo', corto:'P. trigo', tu:'Tu trigo',    etiq:'el trigo',    uni:'USD/t',       dec:0},
+  {id:'urea',   cod:'urea_granulada',  nom:'Urea',         corto:'Urea',     tu:'Tu urea',     etiq:'la urea',     uni:'USD/t',       dec:0},
+  {id:'glifo',  cod:'glifosato_54',    nom:'Glifosato',    corto:'Glifosato',tu:'Tu glifosato',etiq:'el glifosato',uni:'USD/L',       dec:2},
+  {id:'leche',  cod:'leche_productor', nom:'Leche',        corto:'Leche',    tu:'Tu leche',    etiq:'la leche',    uni:'USD/L',       dec:3},
+  {id:'ternero',cod:'ternero_160_180', nom:'Ternero',      corto:'Ternero',  tu:'Tu ternero',  etiq:'el ternero',  uni:'USD/kg vivo', dec:2},
+  {id:'novillo',cod:'novillo',         nom:'Novillo',      corto:'Novillo',  tu:'Tu novillo',  etiq:'el novillo',  uni:'USD/kg vivo', dec:2}
 ];
 // Historia que entra al análisis: los últimos 60 meses con los ocho precios (solo mensual),
 // o desde 2004 con los cinco agrícolas (mensual o por campaña).
@@ -342,7 +410,9 @@ function textosFreq(){
     +(camp?'El dato que entra al análisis es la <b>variación del promedio de cada campaña</b> (julio a junio) contra la anterior: '+n+' variaciones, de '+obsLbl[0]+' a '+obsLbl[n-1]+'. La línea punteada es el promedio de campaña.'
           :'El dato que entra al análisis es la <b>variación de cada mes</b> contra el anterior: '+n+' variaciones, de '+obsLbl[0]+' a '+obsLbl[n-1]+(ne?', sin '+(ne===1?'el mes':'los '+ne+' meses')+' de salto del dólar (sombreados)':'')+'.')
     +' σ = desvío de esas variaciones.';
-  document.getElementById('legSmall').innerHTML=!camp&&ne?'<span><i class="sq" style="background:rgba(220,232,245,.2)"></i>Mes de salto del dólar, fuera del análisis</span>':'';
+  var legs=[];if(!camp&&ne)legs.push('<span><i class="sq" style="background:rgba(220,232,245,.2)"></i>Mes de salto del dólar, fuera del análisis</span>');
+  if(VARS.some(propiaActiva))legs.push('<span><i class="dash"></i>Serie oficial, para comparar con tus datos</span>');
+  document.getElementById('legSmall').innerHTML=legs.join('');
   document.getElementById('hintPunto').textContent=camp?'Cada punto es una campaña (variación de su promedio contra la anterior).':'Cada punto es un mes (variación contra el mes anterior).';
   document.getElementById('legPunto').textContent=camp?'Campaña':'Mes';
   document.getElementById('sumTabla').textContent='Ver los datos en tabla (variaciones '+(camp?'por campaña':'mensuales')+', '+n+' observaciones'+(ne?'; los meses de salto, tachados':'')+')';
@@ -365,12 +435,14 @@ function renderSmall(){
   VARS.forEach(function(v,i){
     var d=document.createElement('div');d.className='panel'+(fijo[i]?' fijo':'');
     var hd=document.createElement('div');hd.className='panel-hd';
-    hd.innerHTML='<b>'+v.nom+'</b><span></span>';d.appendChild(hd);
+    var pr=propiaActiva(v);
+    hd.innerHTML='<div><b>'+v.nom+'</b>'+(pr?'<em class="tag'+(pr.ejemplo?' ej':'')+'">'+(pr.ejemplo?'Ejemplo':'Tus datos')+'</em>':'')+'</div><span></span>';d.appendChild(hd);
     var svg=el('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':v.nom+' en '+v.uni+', '+mesLbl(MESES[0])+' a '+mesLbl(MESES[NM-1])},d);
     var ft=document.createElement('div');ft.className='panel-ft';
     ft.textContent=v.uni+' · σ '+(freq==='mensual'?'mensual ':'por campaña ')+fmt(SD[i]*100,1)+'%';d.appendChild(ft);
     cont.appendChild(d);
-    var s=niveles[i],vals=s.filter(function(x){return x!=null;}),lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals),pad=(hi-lo)*0.08;
+    var ofi=pr?MESES.map(function(m){return v.oficial[m]>0?v.oficial[m]:null;}):[];
+    var s=niveles[i],vals=s.concat(ofi).filter(function(x){return x!=null;}),lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals),pad=(hi-lo)*0.08;
     var tk=niceTicks(Math.max(0,lo-pad),hi+pad,3),y0=Math.min(tk.ticks[0],Math.max(0,lo-pad)),y1=Math.max(tk.ticks[tk.ticks.length-1],hi+pad);
     var Y=function(val){return mt+ph*(1-(val-y0)/(y1-y0));};
     tk.ticks.forEach(function(tv){el('line',{x1:ml,x2:W-mr,y1:Y(tv),y2:Y(tv),stroke:'var(--grid)','stroke-width':1},svg);
@@ -384,6 +456,8 @@ function renderSmall(){
     // promedio de campaña (lo que entra en la frecuencia por campaña)
     if(freq==='campania')Object.keys(campProm[i]).forEach(function(c){var t0=MESES.indexOf(c+'-07');if(t0<0)return;
       el('line',{x1:X(t0),x2:X(Math.min(NM-1,t0+11)),y1:Y(campProm[i][c]),y2:Y(campProm[i][c]),stroke:'var(--acento)','stroke-width':1.6,'stroke-dasharray':'3 2',opacity:.85},svg);});
+    if(pr){var d2='',p2=false;ofi.forEach(function(val,t){if(val==null){p2=false;return;}d2+=(p2?'L':'M')+X(t).toFixed(1)+' '+Y(val).toFixed(1);p2=true;});
+      el('path',{d:d2,fill:'none',stroke:'var(--text-muted)','stroke-width':1.2,'stroke-dasharray':'4 3'},svg);}
     var dstr='',pen=false;s.forEach(function(val,t){if(val==null){pen=false;return;}dstr+=(pen?'L':'M')+X(t).toFixed(1)+' '+Y(val).toFixed(1);pen=true;});
     el('path',{d:dstr,fill:'none',stroke:'var(--series-1)','stroke-width':1.6,'stroke-linejoin':'round','stroke-linecap':'round'},svg);
     var cross=el('line',{y1:mt,y2:mt+ph,stroke:'rgba(255,255,255,.35)','stroke-width':1,visibility:'hidden'},svg);
@@ -751,6 +825,307 @@ function renderTabla(){
   document.getElementById('tabla').innerHTML=h+'</tbody></table>';
 }
 
+/* ================= TUS DATOS ================= */
+// El productor reemplaza hasta dos series por sus propios precios, pegados desde Excel. Solo en la
+// historia de 5 años: la de 2004 sigue con las series oficiales. No se guarda nada.
+// Rango plausible en dólares de cada serie: el mismo que usa la importación (importar-precios-agro).
+var RANGO_USD={psoja:[100,1000],pmaiz:[50,600],ptrigo:[60,1000],urea:[150,2500],glifo:[1,25],leche:[0.1,1],ternero:[0.5,10],novillo:[0.4,8]};
+var MIN_VAR=36;          // con menos de 36 variaciones, una correlación tiene que pasar ±0,33 para distinguirse de cero
+var MAX_PROPIAS=2;
+var CAMBIO_RARO=0.30;    // más de ±30% en un mes, en dólares y fuera de un salto del dólar: pide revisar el criterio
+var PROPIAS={}, propId=null, propMoneda='ARS', propEjemplo=false, propRes=null, propT=null, PIE_BASE='';
+var MES_NOM={ene:1,enero:1,jan:1,january:1,feb:2,febrero:2,february:2,mar:3,marzo:3,march:3,abr:4,abril:4,apr:4,april:4,
+  may:5,mayo:5,jun:6,junio:6,june:6,jul:7,julio:7,july:7,ago:8,agosto:8,aug:8,august:8,sep:9,sept:9,set:9,septiembre:9,
+  setiembre:9,september:9,oct:10,octubre:10,october:10,nov:11,noviembre:11,november:11,dic:12,diciembre:12,dec:12,december:12};
+
+function propiaActiva(v){return ventana==='5a'?PROPIAS[v.id]:undefined;}
+function aplicarSeries(){TODAS.forEach(function(v){var p=propiaActiva(v);v.serie=p?p.usd:v.oficial;v.nom=p?v.tu:v.nomOf;v.corto=p?v.tu:v.cortoOf;});}
+function porId(id){for(var k=0;k<TODAS.length;k++)if(TODAS[k].id===id)return TODAS[k];return null;}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function uniPesos(v){return v.uni.replace('USD','$');}
+function queEs(v){return v.etiq.replace(/^(la|el) /,'');}
+function mesHoy(){var d=new Date(),m=d.getMonth()+1;return d.getFullYear()+'-'+(m<10?'0':'')+m;}
+function banda(n){return n>0?Math.min(1,1.96/Math.sqrt(n)):1;}
+function desvio(a){if(a.length<2)return 0;var m=media(a),s=0;a.forEach(function(x){s+=(x-m)*(x-m);});return Math.sqrt(s/(a.length-1));}
+function correl(a,b){var ma=media(a),mb=media(b),sab=0,saa=0,sbb=0;
+  for(var k=0;k<a.length;k++){sab+=(a[k]-ma)*(b[k]-mb);saa+=(a[k]-ma)*(a[k]-ma);sbb+=(b[k]-mb)*(b[k]-mb);}
+  return saa>0&&sbb>0?sab/Math.sqrt(saa*sbb):NaN;}
+function rotRango(x){return fmt(x,x<1?2:0);}
+function num(x){return x.toLocaleString('es-AR',{maximumFractionDigits:6});}
+function sig3(x){return x.toLocaleString('es-AR',{maximumSignificantDigits:3});}
+function mesCorto(m){return MESES_ES[+m.slice(5,7)-1]+'-'+m.slice(2,4);}
+function enTexto(x,moneda,v){return x.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:moneda==='USD'&&v.dec>2?v.dec:2});}
+
+/* --- lectura de lo pegado --- */
+function leerMes(txt0){
+  var s=String(txt0).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\.$/,''),m,k;
+  function ok(a,b){return a>=2000&&a<=2099&&b>=1&&b<=12?a+'-'+(b<10?'0':'')+b:null;}
+  function a4(x){x=+x;return x<100?2000+x:x;}
+  if(/^\d{5}$/.test(s)){var d=new Date(Date.UTC(1899,11,30)+(+s)*86400000);return ok(d.getUTCFullYear(),d.getUTCMonth()+1);}  // número de fecha de Excel
+  if((m=s.match(/^(\d{4})[-\/.](\d{1,2})(?:[-\/.]\d{1,2})?(?:[ t].*)?$/)))return ok(+m[1],+m[2]);   // 2024-10 · 2024-10-01
+  if((m=s.match(/^\d{1,2}[-\/.](\d{1,2})[-\/.](\d{4}|\d{2})$/)))return ok(a4(m[2]),+m[1]);        // 01/10/2024
+  if((m=s.match(/^(\d{1,2})[-\/.](\d{4}|\d{2})$/)))return ok(a4(m[2]),+m[1]);                     // 10/2024 · 10/24
+  if((m=s.match(/^(\d{4})(\d{2})$/)))return ok(+m[1],+m[2]);                                      // 202410
+  if((m=s.match(/^([a-zñ]+)[\s\-\/.]*(?:de\s+)?(\d{4}|\d{2})$/))&&(k=MES_NOM[m[1]]))return ok(a4(m[2]),k);  // oct-24 · octubre de 2024
+  if((m=s.match(/^(\d{4})[\s\-\/.]+([a-zñ]+)$/))&&(k=MES_NOM[m[2]]))return ok(+m[1],k);            // 2024 oct
+  return null;
+}
+function limpiarNum(s){return String(s).replace(/[\s ]/g,'').replace(/^(u\$s|us\$|usd|ars|\$)/i,'').replace(/(usd|ars|\$)$/i,'');}
+function aNumero(s,modo){   // modo 'coma': 1.234,56 · modo 'punto': 1,234.56
+  s=limpiarNum(s);if(!/^\d[\d.,]*$/.test(s))return NaN;
+  s=modo==='coma'?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');
+  return /^\d+(\.\d+)?$/.test(s)?+s:NaN;
+}
+// Separador decimal de toda la columna. Es «dudoso» cuando todos los números con separador parecen
+// miles (560.000): entonces se prueban las dos lecturas y gana la que cae en el rango plausible.
+function modoNumeros(ts){
+  var dos=ts.filter(function(t){return t.indexOf('.')>=0&&t.indexOf(',')>=0;});
+  if(dos.length)return {modo:dos[0].lastIndexOf(',')>dos[0].lastIndexOf('.')?'coma':'punto',duda:false};
+  var cc=ts.filter(function(t){return t.indexOf(',')>=0;}),cp=ts.filter(function(t){return t.indexOf('.')>=0;});
+  // un número que empieza con 0 (0,383) nunca lleva separador de miles
+  if(cp.length&&!cc.length)return {modo:'punto',duda:cp.every(function(t){return /^[1-9]\d{0,2}(\.\d{3})+$/.test(t);})};
+  if(cc.length&&!cp.length)return {modo:'coma',duda:cc.every(function(t){return /^[1-9]\d{0,2}(,\d{3})+$/.test(t);})};
+  return {modo:'coma',duda:false};
+}
+
+/* --- la ventana de 5 años con una serie reemplazada (la misma cuenta que prepararNiveles y calcularShocks) --- */
+function seriesVentana(reemp){
+  return TODAS.filter(function(v){return VENTANAS['5a'].vars.indexOf(v.id)>=0;})
+    .map(function(v){return (v.id in reemp)?reemp[v.id]:(PROPIAS[v.id]?PROPIAS[v.id].usd:v.oficial);});
+}
+function simularVentana(reemp){
+  var ss=seriesVentana(reemp),fin=ss.map(function(s){return Object.keys(s).sort().pop();}).sort()[0],lo=fin,ms=[];
+  for(var k=0;k<VENTANAS['5a'].meses;k++)lo=antMes(lo);
+  for(var m=sigMes(lo);m<=fin;m=sigMes(m)){var a=antMes(m);
+    if(ss.every(function(s){return s[m]>0&&s[a]>0;})&&!(excluirSaltos&&SALTOS[m]))ms.push(m);}
+  return {fin:fin,lo:lo,n:ms.length,meses:ms};
+}
+
+/* --- análisis de lo pegado: errores (no deja usarlo), avisos (deja) y comparación con la oficial --- */
+function analizar(texto,id,moneda){
+  var v=porId(id),R=RANGO_USD[id],r={id:id,moneda:moneda,errores:[],avisos:[],notas:[],filas:[],usd:{},ok:false,vacio:false};
+  var lineas=texto.split(/\r?\n/).filter(function(l){return l.trim()!=='';});
+  if(!lineas.length){r.vacio=true;return r;}
+  var crudas=lineas.map(function(l,k){var c;
+    if(l.indexOf('\t')>=0)c=l.split('\t');else if(l.indexOf(';')>=0)c=l.split(';');
+    else{var mm=l.trim().match(/^(.*\S)\s+(\S+)$/);c=mm?[mm[1],mm[2]]:[l];}
+    return {n:k+1,c:c.map(function(x){return x.trim();}).filter(function(x){return x!=='';})};});
+  // una primera fila sin mes ni precio es el encabezado
+  var c0=crudas[0].c;
+  if(!leerMes(c0[0]||'')&&!(aNumero(c0[1]||'','coma')>0)&&!(aNumero(c0[1]||'','punto')>0))r.encabezado=crudas.shift().c.join(' · ');
+  if(!crudas.length){r.errores.push('Solo hay un encabezado: faltan las filas con el mes y el precio.');return r;}
+  if(crudas.some(function(f){return f.c.length>2;}))r.avisos.push('Hay filas con más de dos columnas: usé las dos primeras, el mes y el precio.');
+  var ts=crudas.filter(function(f){return f.c.length>=2;}).map(function(f){return limpiarNum(f.c[1]);});
+  var mn=modoNumeros(ts),modos=mn.duda?[mn.modo,mn.modo==='coma'?'punto':'coma']:[mn.modo],mejor=null;
+  modos.forEach(function(modo){var dentro=0;
+    crudas.forEach(function(f){var mes=leerMes(f.c[0]||''),x=aNumero(f.c[1]||'',modo);if(!mes||!(x>0))return;
+      var u=moneda==='ARS'?x/TC[mes]:x;if(u>=R[0]&&u<=R[1])dentro++;});
+    if(!mejor||dentro>mejor.dentro)mejor={modo:modo,dentro:dentro};});
+  r.modo=mejor.modo;
+  if(modos.length>1){var amb=ts.filter(function(t){return /[.,]/.test(t);})[0];
+    r.avisos.push('Los números se podían leer de dos maneras (por ejemplo «'+esc(amb)+'»). Los leí '+(r.modo==='coma'?'con el punto como separador de miles':'con el punto decimal')+', porque así caen en el rango esperable. Revisalo en la tabla de abajo.');}
+  var malas=[],vistos={},hoy=mesHoy(),fuera=[];
+  crudas.forEach(function(f){
+    var a=f.c[0]||'',b=f.c[1];
+    if(f.c.length<2){malas.push('Fila '+f.n+': falta '+(leerMes(a)?'el precio':'el mes o el precio')+' («'+esc(a)+'»).');return;}
+    var mes=leerMes(a),x=aNumero(b,r.modo);
+    if(!mes){malas.push('Fila '+f.n+': no entiendo el mes «'+esc(a)+'».');return;}
+    if(!(x>0)){malas.push('Fila '+f.n+': «'+esc(b)+'» no es un precio mayor que cero.');return;}
+    if(vistos[mes]){malas.push('Fila '+f.n+': '+mesLbl(mes)+' está repetido (también en la fila '+vistos[mes]+').');return;}
+    vistos[mes]=f.n;
+    if(mes>=hoy){malas.push('Fila '+f.n+': '+mesLbl(mes)+' es el mes en curso o uno futuro. Solo entran meses cerrados.');return;}
+    var u=x;
+    if(moneda==='ARS'){if(!(TC[mes]>0)){malas.push('Fila '+f.n+': no hay A3500 promedio de '+mesLbl(mes)+' para pasarlo a dólares.');return;}u=x/TC[mes];}
+    r.filas.push({n:f.n,mes:mes,txt:b,x:x,u:u});r.usd[mes]=u;
+    if(u<R[0]||u>R[1])fuera.push({mes:mes,x:x,u:u});
+  });
+  if(malas.length)r.errores=r.errores.concat(malas.slice(0,4),malas.length>4?['Y '+(malas.length-4)+(malas.length-4===1?' fila más':' filas más')+' con problemas.']:[]);
+  if(fuera.length){
+    var enUSD=fuera.filter(function(o){return o.x>=R[0]&&o.x<=R[1];}).length,
+        enARS=fuera.filter(function(o){var u2=o.x/TC[o.mes];return u2>=R[0]&&u2<=R[1];}).length,pista;
+    if(moneda==='ARS'&&enUSD*2>=fuera.length)pista='Parece que ya están en dólares: elegí «Dólares».';
+    else if(moneda==='USD'&&enARS*2>=fuera.length)pista='Parece que están en pesos: elegí «Pesos».';
+    else pista='Revisá la moneda y la unidad: se espera tu precio de '+queEs(v)+' en '+(moneda==='ARS'?uniPesos(v):v.uni)+'.';
+    r.errores.push((fuera.length===1?'Un mes queda':fuera.length+' meses quedan')+' fuera de lo esperable para '+v.etiq+' (de '+rotRango(R[0])+' a '+rotRango(R[1])+' '+v.uni+'): '
+      +fuera.slice(0,3).map(function(o){return mesLbl(o.mes)+', '+sig3(o.u)+' USD';}).join('; ')+(fuera.length>3?' y '+(fuera.length-3)+' más':'')+'. '+pista);
+  }
+  var meses=Object.keys(r.usd).sort();
+  if(!meses.length){if(!r.errores.length)r.errores.push('No encontré ninguna fila con un mes y un precio.');return r;}
+  r.desde=meses[0];r.hasta=meses[meses.length-1];r.nMeses=meses.length;
+  var faltan=[];for(var m=r.desde;m<r.hasta;m=sigMes(m))if(!(m in r.usd))faltan.push(m);
+  if(faltan.length)r.avisos.push('Faltan '+(faltan.length===1?'un mes':faltan.length+' meses')+' entre '+mesLbl(r.desde)+' y '+mesLbl(r.hasta)+' ('+listaMeses(faltan.slice(0,4))+(faltan.length>4?' y otros':'')+'). Cada mes que falta saca dos variaciones del análisis.');
+  var raros=[];meses.forEach(function(m2){var a=antMes(m2);if(r.usd[a]>0){var lv=Math.log(r.usd[m2]/r.usd[a]);if(Math.abs(lv)>CAMBIO_RARO&&!SALTOS[m2])raros.push({m:m2,lv:lv});}});
+  if(raros.length)r.avisos.push('Tu precio en dólares cambia mucho de un mes a otro en '+raros.slice(0,3).map(function(o){return mesLbl(o.m)+' ('+pct(o.lv,0)+')';}).join(', ')+(raros.length>3?' y '+(raros.length-3)+' meses más':'')+'. Revisá que no haya un cambio de criterio a mitad de la serie: con o sin IVA, otra unidad o bonificaciones.');
+  // la ventana de 5 años con tu serie
+  var reemp={};reemp[id]=r.usd;
+  var base={};base[id]=v.oficial;
+  var w0=simularVentana(base),w=simularVentana(reemp);r.ventana=w;
+  if(w.fin<w0.fin)r.avisos.push('Tu serie termina en '+mesLbl(r.hasta)+', antes que las otras: el análisis pasa a terminar ahí, en lugar de '+mesLbl(w0.fin)+'.');
+  else if(r.hasta>w.fin)r.notas.push('Los meses después de '+mesLbl(w.fin)+' no entran: las otras series llegan hasta ahí.');
+  if(r.desde<w.lo)r.notas.push('Los meses anteriores a '+mesLbl(w.lo)+' tampoco: el análisis mira los últimos 5 años.');
+  if(w.n<MIN_VAR)r.errores.push('Con tus datos entran '+w.n+(w.n===1?' variación mensual':' variaciones mensuales')+' al análisis y hacen falta al menos '+MIN_VAR+': con '+w.n+', una correlación entre −'+fmt(banda(w.n),2)+' y +'+fmt(banda(w.n),2)+' no se distingue de cero. Cargá más meses entre '+mesLbl(w.lo)+' y '+mesLbl(w.fin)+'.');
+  var tuyas=w.meses.map(function(m2){return Math.log(r.usd[m2]/r.usd[antMes(m2)]);});
+  r.sdTu=desvio(tuyas);
+  if(w.n>=MIN_VAR&&r.sdTu<0.002)r.errores.push('Tu precio casi no cambia de un mes a otro (σ '+fmt(r.sdTu*100,2)+'%): no hay variación para medir.');
+  // comparación con la serie oficial, en los mismos meses
+  var o=v.oficial,pa=[],pb=[],dif=[];
+  w.meses.forEach(function(m2){var a=antMes(m2);if(o[m2]>0&&o[a]>0){pa.push(Math.log(r.usd[m2]/r.usd[a]));pb.push(Math.log(o[m2]/o[a]));}});
+  for(var m3=w.lo;m3<=w.fin;m3=sigMes(m3))if(r.usd[m3]>0&&o[m3]>0)dif.push(r.usd[m3]/o[m3]-1);
+  r.nComp=pa.length;
+  if(pa.length>=12){r.corr=correl(pa,pb);r.sdTuC=desvio(pa);r.sdOf=desvio(pb);}
+  r.dif=dif.length>=6?media(dif):null;
+  r.ok=!r.errores.length;
+  return r;
+}
+
+/* --- vista previa --- */
+function renderPrevia(){
+  var cont=document.getElementById('propPrevia'),r=propRes;
+  if(!r||r.vacio){cont.innerHTML='';return;}
+  var v=porId(r.id),h='',li=function(c,t){return '<li class="'+c+'">'+t+'</li>';};
+  if(r.nMeses)h+='<p class="prev-res">Leí <b>'+r.nMeses+(r.nMeses===1?' mes':' meses')+'</b>, de '+mesLbl(r.desde)+' a '+mesLbl(r.hasta)
+    +(r.moneda==='ARS'?', en pesos: cada mes se divide por el A3500 promedio de ese mes.':', en dólares.')
+    +(r.encabezado?' La primera fila («'+esc(r.encabezado)+'») la tomé como encabezado.':'')
+    +(r.notas.length?' '+r.notas.join(' '):'')+'</p>';
+  var ms=r.errores.map(function(t){return li('err',t);}).concat(r.avisos.map(function(t){return li('av',t);}));
+  if(r.ok)ms.push(li('ok','Entran <b>'+r.ventana.n+' variaciones mensuales</b> al análisis, de '+mesLbl(r.ventana.meses[0])+' a '+mesLbl(r.ventana.fin)
+    +(excluirSaltos&&r.ventana.meses.length<60?', sin los meses de salto del dólar':'')+'. Con '+r.ventana.n+', una correlación entre −'+fmt(banda(r.ventana.n),2)+' y +'+fmt(banda(r.ventana.n),2)+' no se distingue de cero.'));
+  if(ms.length)h+='<ul class="msgs">'+ms.join('')+'</ul>';
+  if(r.ok&&r.dif!=null&&r.nComp>=12)h+='<div class="prev-stats">'
+    +'<span>Contra la serie oficial, tu precio estuvo en promedio <b>'+fmt(Math.abs(r.dif)*100,1)+'% '+(r.dif>=0?'más alto':'más bajo')+'</b>.</span>'
+    +'<span>Las variaciones mensuales de los dos se mueven juntas con correlación <b>'+fmt(r.corr,2)+'</b>.</span>'
+    +'<span>σ mensual: <b>'+fmt(r.sdTuC*100,1)+'%</b> el tuyo, '+fmt(r.sdOf*100,1)+'% el oficial.</span></div>';
+  if(r.nMeses)h+='<div id="prevGraf"></div>';
+  if(r.filas.length)h+='<details><summary>Ver cómo leí cada fila ('+r.filas.length+')</summary><div class="tbl-wrap"><table><thead><tr><th>Fila</th><th>Mes</th><th>Pegaste</th><th>Leí</th><th>En dólares</th></tr></thead><tbody>'
+    +r.filas.map(function(f){return '<tr><td>'+f.n+'</td><td>'+mesLbl(f.mes)+'</td><td>'+esc(f.txt)+'</td><td>'+num(f.x)+'</td><td>'+(f.u<0.01||f.u>1e5?sig3(f.u):fmt(f.u,v.dec))+'</td></tr>';}).join('')
+    +'</tbody></table></div></details>';
+  h+='<div class="prop-acc"><button class="btn prim" type="button" id="propUsar"'+(r.ok?'':' disabled')+'>'+(PROPIAS[r.id]?'Usar los datos corregidos':'Usar mis datos en el análisis')+'</button>'
+    +(r.ok?'<small>Reemplaza a «'+v.nomOf+'» en la historia de 5 años. No se guarda.</small>':'<small>Corregí lo marcado en rojo para poder usarlos.</small>')+'</div>';
+  cont.innerHTML=h;
+  if(r.nMeses)graficoPrevia(document.getElementById('prevGraf'),r,v);
+  var b=document.getElementById('propUsar');if(b)b.onclick=usarPropia;
+}
+function graficoPrevia(cont,r,v){
+  var w=r.ventana,ms=[];for(var m=w.lo;m<=w.fin;m=sigMes(m))ms.push(m);
+  var NM=ms.length;if(NM<2)return;
+  var tu=ms.map(function(m2){return r.usd[m2]>0?r.usd[m2]:null;}),of=ms.map(function(m2){return v.oficial[m2]>0?v.oficial[m2]:null;});
+  var vals=tu.concat(of).filter(function(x){return x!=null;});if(!vals.length)return;
+  var W=Math.max(320,Math.min(1100,cont.clientWidth||640)),H=220,ml=52,mr=14,mt=12,mb=24,pw=W-ml-mr,ph=H-mt-mb;
+  var X=function(t){return ml+pw*t/(NM-1);};
+  var lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals),pad=(hi-lo)*0.08||hi*0.05;
+  var tk=niceTicks(Math.max(0,lo-pad),hi+pad,4),y0=Math.min(tk.ticks[0],Math.max(0,lo-pad)),y1=Math.max(tk.ticks[tk.ticks.length-1],hi+pad);
+  var Y=function(x){return mt+ph*(1-(x-y0)/(y1-y0));};
+  var dec=tk.step>=1?0:tk.step>=0.1?1:tk.step>=0.01?2:3;
+  var svg=el('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'Tu precio y la serie oficial de '+queEs(v)+', en '+v.uni+', de '+mesLbl(ms[0])+' a '+mesLbl(ms[NM-1])},cont);
+  tk.ticks.forEach(function(t){el('line',{x1:ml,x2:W-mr,y1:Y(t),y2:Y(t),stroke:'var(--grid)'},svg);txt(svg,ml-6,Y(t)+3.5,fmt(t,dec),{'text-anchor':'end','font-size':10});});
+  ms.forEach(function(m2,t){if(m2.slice(5)==='01')txt(svg,X(t),H-6,m2.slice(0,4),{'text-anchor':'middle','font-size':10});});
+  var dx=pw/(NM-1)/2,haySalto=false;
+  if(excluirSaltos)ms.forEach(function(m2,t){if(SALTOS[m2]&&t>0){haySalto=true;el('rect',{x:X(t)-dx,y:mt,width:2*dx,height:ph,fill:'rgba(220,232,245,.13)'},svg);}});
+  el('line',{x1:ml,x2:W-mr,y1:mt+ph,y2:mt+ph,stroke:'var(--axis)'},svg);
+  function camino(s){var d='',pen=false;s.forEach(function(x,t){if(x==null){pen=false;return;}d+=(pen?'L':'M')+X(t).toFixed(1)+' '+Y(x).toFixed(1);pen=true;});return d;}
+  el('path',{d:camino(of),fill:'none',stroke:'var(--text-muted)','stroke-width':1.4,'stroke-dasharray':'5 4'},svg);
+  el('path',{d:camino(tu),fill:'none',stroke:'var(--series-1)','stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'},svg);
+  // un mes suelto, sin vecinos, no dibuja línea: va un punto
+  tu.forEach(function(x,t){if(x!=null&&(t===0||tu[t-1]==null)&&(t===NM-1||tu[t+1]==null))el('circle',{cx:X(t),cy:Y(x),r:2.5,fill:'var(--series-1)'},svg);});
+  var cruz=el('line',{y1:mt,y2:mt+ph,stroke:'rgba(255,255,255,.35)',visibility:'hidden'},svg),
+      p1=el('circle',{r:4,fill:'var(--series-1)',stroke:'var(--surface-1)','stroke-width':2,visibility:'hidden'},svg),
+      p2=el('circle',{r:3.5,fill:'var(--text-muted)',stroke:'var(--surface-1)','stroke-width':2,visibility:'hidden'},svg);
+  var hit=el('rect',{x:ml,y:0,width:pw,height:H,fill:'transparent'},svg);
+  hit.addEventListener('pointermove',function(ev){var p=svgPt(svg,ev),t=Math.max(0,Math.min(NM-1,Math.round((p.x-ml)/pw*(NM-1))));
+    cruz.setAttribute('x1',X(t));cruz.setAttribute('x2',X(t));cruz.setAttribute('visibility','visible');
+    [[p1,tu[t]],[p2,of[t]]].forEach(function(q){if(q[1]==null)q[0].setAttribute('visibility','hidden');else{q[0].setAttribute('cx',X(t));q[0].setAttribute('cy',Y(q[1]));q[0].setAttribute('visibility','visible');}});
+    var hh='<b>'+mesLbl(ms[t])+'</b>'+(SALTOS[ms[t]]&&excluirSaltos?' · salto del dólar':'')
+      +'<br>Tuyo: '+(tu[t]!=null?fmt(tu[t],v.dec)+' '+v.uni:'sin dato')+'<br>Oficial: '+(of[t]!=null?fmt(of[t],v.dec)+' '+v.uni:'sin dato');
+    if(tu[t]!=null&&of[t]!=null)hh+='<br><span class="m">Diferencia: '+pct(tu[t]/of[t]-1,1)+'</span>';
+    showTip(hh,ev);});
+  hit.addEventListener('pointerleave',function(){cruz.setAttribute('visibility','hidden');p1.setAttribute('visibility','hidden');p2.setAttribute('visibility','hidden');hideTip();});
+  cont.insertAdjacentHTML('beforeend','<div class="leg"><span><i style="background:var(--series-1)"></i>Tu precio, en dólares</span><span><i class="dash"></i>Serie oficial de '+queEs(v)+'</span>'
+    +(haySalto?'<span><i class="sq" style="background:rgba(220,232,245,.2)"></i>Mes de salto del dólar, fuera del análisis</span>':'')+'</div>');
+}
+
+/* --- ejemplo inventado: la serie oficial, 6% más alta y con ruido propio --- */
+function azar(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
+function ejemploTexto(id,moneda){
+  var v=porId(id),base={};base[id]=v.oficial;
+  var w=simularVentana(base),r=azar(20261215),k=0,lin=[];
+  for(var m=w.lo;m<=w.fin;m=sigMes(m)){var o=v.oficial[m];if(!(o>0)||!(TC[m]>0))continue;
+    var g=Math.sqrt(-2*Math.log(r()||1e-9))*Math.cos(2*Math.PI*r());
+    var u=o*(1.06+0.025*Math.sin(k/4)+0.02*g);k++;
+    lin.push(mesCorto(m)+'\t'+enTexto(moneda==='ARS'?u*TC[m]:u,moneda,v));}
+  return lin.join('\n');
+}
+function notaEjemplo(){document.getElementById('propEjNota').textContent=propEjemplo?'Ejemplo inventado a partir de la serie oficial: 6% más alto y con ruido propio. No son datos reales.':'';}
+function instrucciones(){
+  var v=porId(propId);if(!v)return;
+  var u=propMoneda==='ARS'?uniPesos(v):v.uni,base={};base[propId]=v.oficial;var w=simularVentana(base);
+  document.getElementById('propInstr').innerHTML='Pegá dos columnas desde Excel: el <b>mes</b> y <b>tu precio de '+queEs(v)+' en '+u+'</b>, una fila por mes. '
+    +'Sirven meses como 10/2024, oct-24, 2024-10 o 01/10/2024, y números como 530,45 o 1.250.000. '
+    +'Hacen falta al menos '+MIN_VAR+' variaciones mensuales (unos tres años y medio) entre '+mesLbl(w.lo)+' y '+mesLbl(w.fin)+'.';
+  var ej=[];for(var m=antMes(antMes(w.fin)),k=0;k<3;k++,m=sigMes(m)){var o=v.oficial[m];
+    if(o>0&&TC[m]>0)ej.push(mesCorto(m)+'\t'+enTexto(propMoneda==='ARS'?o*TC[m]:o,propMoneda,v));}
+  document.getElementById('propTexto').placeholder='Por ejemplo:\n'+ej.join('\n')+'\n…';
+}
+
+/* --- abrir, usar, quitar --- */
+function libresPara(id){return TODAS.filter(function(v){return VENTANAS['5a'].vars.indexOf(v.id)>=0&&(!PROPIAS[v.id]||v.id===id);});}
+function abrirForm(id){
+  if(ventana!=='5a')return;
+  var libres=libresPara(id),sel=document.getElementById('propSerie');if(!libres.length)return;
+  sel.innerHTML=libres.map(function(v){return '<option value="'+v.id+'">'+v.nomOf+'</option>';}).join('');
+  propId=id||(libres.some(function(v){return v.id==='leche';})?'leche':libres[0].id);sel.value=propId;sel.disabled=!!id;
+  var p=id?PROPIAS[id]:null;if(p)propMoneda=p.moneda;
+  document.querySelectorAll('[data-moneda]').forEach(function(x){x.classList.toggle('on',x.dataset.moneda===propMoneda);});
+  var t=document.getElementById('propTexto');t.value=p?p.texto:'';propEjemplo=!!(p&&p.ejemplo);
+  document.getElementById('propForm').hidden=false;
+  instrucciones();notaEjemplo();previa();renderPropios();t.focus();
+}
+function cerrarForm(){document.getElementById('propForm').hidden=true;propRes=null;clearTimeout(propT);document.getElementById('propPrevia').innerHTML='';hideTip();renderPropios();}
+function previa(){propRes=analizar(document.getElementById('propTexto').value,propId,propMoneda);renderPrevia();}
+function usarPropia(){
+  var r=propRes;if(!r||!r.ok)return;
+  PROPIAS[r.id]={usd:r.usd,moneda:r.moneda,texto:document.getElementById('propTexto').value,ejemplo:propEjemplo,nMeses:r.nMeses,desde:r.desde,hasta:r.hasta};
+  cerrarForm();recalcular();
+  document.getElementById('propios').scrollIntoView({block:'nearest'});
+}
+function quitarPropia(id){delete PROPIAS[id];recalcular();}
+function recalcular(){
+  var sd0=sdPorId();aplicarSeries();prepararNiveles();renderCtls();calcularShocks();reescalar(sd0);todo();renderPropios();actualizarPie();
+  if(!document.getElementById('propForm').hidden){instrucciones();previa();}
+}
+function renderPropios(){
+  var ids=Object.keys(PROPIAS),larga=ventana!=='5a',abierto=!document.getElementById('propForm').hidden,lleno=ids.length>=MAX_PROPIAS;
+  document.getElementById('propHint').innerHTML='Si tenés tu precio mes a mes (por ejemplo, lo que te paga la usina por litro), podés reemplazar hasta dos de las ocho series y todo se recalcula con tus datos. No se guarda nada: al recargar la página vuelven las series oficiales.'
+    +(larga?' <b>Tus datos se usan solo en «Últimos 5 años · 8 precios»</b>: la historia desde 2004 sigue con las series oficiales.':'');
+  var c=document.getElementById('propChips');
+  c.innerHTML=ids.map(function(id){var v=porId(id),p=PROPIAS[id];
+    return '<div class="chip"><span><b>'+v.tu+'</b><em class="tag'+(p.ejemplo?' ej':'')+'">'+(p.ejemplo?'Ejemplo inventado':'Tus datos')+'</em></span>'
+      +'<span>'+p.nMeses+' meses, de '+mesLbl(p.desde)+' a '+mesLbl(p.hasta)+', en '+(p.moneda==='ARS'?'pesos':'dólares')+'. Reemplaza a «'+v.nomOf+'»'+(larga?' en la historia de 5 años':'')+'.</span>'
+      +'<button class="btn" type="button" data-editar="'+id+'"'+(larga||abierto?' disabled':'')+'>Cambiar</button>'
+      +'<button class="btn" type="button" data-quitar="'+id+'">Volver a la serie oficial</button></div>';}).join('');
+  c.querySelectorAll('[data-editar]').forEach(function(b){b.onclick=function(){abrirForm(b.dataset.editar);};});
+  c.querySelectorAll('[data-quitar]').forEach(function(b){b.onclick=function(){if(abierto&&propId===b.dataset.quitar)cerrarForm();quitarPropia(b.dataset.quitar);};});
+  var a=document.getElementById('propAbrir');
+  a.hidden=abierto;a.disabled=larga||lleno;
+  a.textContent=lleno?'Ya reemplazaste dos series':(ids.length?'Reemplazar otra serie':'Cargar mis datos');
+}
+function actualizarPie(){
+  var f=document.getElementById('pieFuente');if(!f||!PIE_BASE)return;
+  var extra=TODAS.filter(propiaActiva).map(function(v){var p=PROPIAS[v.id];
+    return v.tu+' reemplaza a la serie oficial: '+(p.ejemplo?'es un ejemplo inventado a partir de ella, no son datos reales':'son precios cargados por vos'+(p.moneda==='ARS'?', en pesos y pasados a dólares con el A3500 promedio del mes':', en dólares'))+'; no se guardan';});
+  f.textContent=PIE_BASE+(extra.length?' '+extra.join('. ')+'.':'');
+}
+function iniciarPropios(){
+  document.getElementById('propAbrir').onclick=function(){abrirForm(null);};
+  document.getElementById('propCancelar').onclick=cerrarForm;
+  document.getElementById('propEjemplo').onclick=function(){document.getElementById('propTexto').value=ejemploTexto(propId,propMoneda);propEjemplo=true;notaEjemplo();previa();};
+  document.getElementById('propSerie').onchange=function(){propId=this.value;if(propEjemplo)document.getElementById('propTexto').value=ejemploTexto(propId,propMoneda);instrucciones();previa();};
+  document.querySelectorAll('[data-moneda]').forEach(function(b){b.onclick=function(){if(b.dataset.moneda===propMoneda)return;propMoneda=b.dataset.moneda;
+    document.querySelectorAll('[data-moneda]').forEach(function(x){x.classList.toggle('on',x===b);});
+    if(propEjemplo)document.getElementById('propTexto').value=ejemploTexto(propId,propMoneda);instrucciones();previa();};});
+  document.getElementById('propTexto').addEventListener('input',function(){if(propEjemplo){propEjemplo=false;notaEjemplo();}clearTimeout(propT);propT=setTimeout(previa,250);});
+  renderPropios();actualizarPie();
+}
+
 /* ================= ARRANQUE ================= */
 var rzT;addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){renderBars(calcular(),'bars');},150);});
 function todo(){calcularShocks();textosFreq();renderSmall();renderHeat();renderScatter();actualizarEscenario();renderTabla();}
@@ -764,6 +1139,7 @@ function aplicarFreq(f){freq=f;if(ventana==='larga')freqLarga=f;ISO.PX=f==='mens
 function ponerFreq(f){var sd0=sdPorId();aplicarFreq(f);calcularShocks();reescalar(sd0);todo();}
 function ponerVentana(w){
   var sd0=sdPorId(),antes={};VARS.forEach(function(v,i){antes[v.id]={f:fijo[i],v:valFijo[i]};});
+  if(w!=='5a'&&!document.getElementById('propForm').hidden)cerrarForm();
   ventana=w;VARS=TODAS.filter(function(v){return VENTANAS[w].vars.indexOf(v.id)>=0;});N=VARS.length;
   fijo=VARS.map(function(v){return !!(antes[v.id]&&antes[v.id].f);});
   valFijo=VARS.map(function(v){return antes[v.id]?antes[v.id].v:0;});
@@ -772,16 +1148,17 @@ function ponerVentana(w){
   document.querySelectorAll('[data-ventana]').forEach(function(x){x.classList.toggle('on',x.dataset.ventana===w);});
   document.getElementById('grupoFreq').hidden=w!=='larga';
   aplicarFreq(w==='larga'?freqLarga:'mensual');
-  prepararNiveles();isoConfig();renderCtls();calcularShocks();reescalar(sd0);
+  aplicarSeries();prepararNiveles();isoConfig();renderCtls();calcularShocks();reescalar(sd0);
   // si lo fijado no existe en esta historia (leche o hacienda), vuelve el escenario inicial
   if(!fijo.some(Boolean)){fijo[0]=true;valFijo[0]=freq==='mensual'?-0.07:-0.20;}
-  todo();
+  todo();renderPropios();actualizarPie();
 }
 document.querySelectorAll('[data-freq]').forEach(function(b){b.onclick=function(){if(b.dataset.freq!==freq)ponerFreq(b.dataset.freq);};});
 document.querySelectorAll('[data-ventana]').forEach(function(b){b.onclick=function(){if(b.dataset.ventana!==ventana)ponerVentana(b.dataset.ventana);};});
 // los meses de salto entran o salen sin reescalar los supuestos: la escala (mensual) es la misma
 document.querySelectorAll('[data-saltos]').forEach(function(b){b.onclick=function(){var ex=b.dataset.saltos==='excluir';if(ex===excluirSaltos)return;
-  excluirSaltos=ex;document.querySelectorAll('[data-saltos]').forEach(function(x){x.classList.toggle('on',x===b);});todo();};});
+  excluirSaltos=ex;document.querySelectorAll('[data-saltos]').forEach(function(x){x.classList.toggle('on',x===b);});todo();
+  if(!document.getElementById('propForm').hidden)previa();};});
 document.querySelectorAll('[data-vista]').forEach(function(b){b.onclick=function(){vista=b.dataset.vista;
   document.querySelectorAll('[data-vista]').forEach(function(x){x.classList.toggle('on',x===b);});
   document.getElementById('vista3d').hidden=vista!=='3d';document.getElementById('vistaPasos').hidden=vista==='3d';
@@ -793,11 +1170,13 @@ sb.from('v_precios_mensuales_usd').select('codigo,serie').then(function(res){
   if(res.error)throw new Error(res.error.message);
   var por={};(res.data||[]).forEach(function(s){por[s.codigo]=s.serie;});DATOS=por;
   if(!por.a3500_mensual)throw new Error('falta el A3500 mensual');TC=por.a3500_mensual;calcularSaltos();
-  TODAS.forEach(function(v){var s=por[v.cod];if(!s||!Object.keys(s).length)throw new Error('falta la serie '+v.cod);v.serie=s;});
+  TODAS.forEach(function(v){var s=por[v.cod];if(!s||!Object.keys(s).length)throw new Error('falta la serie '+v.cod);v.oficial=s;v.nomOf=v.nom;v.cortoOf=v.corto;});
+  aplicarSeries();
   var fin=TODAS.map(function(v){return Object.keys(v.serie).sort().pop();}).sort()[0];
   var f=document.getElementById('pieFuente');
   f.textContent=f.textContent.replace(/\.$/,'')+' (las ocho series, con datos hasta '+mesLbl(fin)+').';
-  prepararNiveles();isoConfig();renderCtls();init3d();todo();
+  PIE_BASE=f.textContent;
+  prepararNiveles();isoConfig();renderCtls();init3d();todo();iniciarPropios();
 }).catch(function(e){
   document.getElementById('small').innerHTML='<div class="cargando aviso">No se pudieron cargar las series de precios ('+e.message+').</div>';
   if(window.console)console.error(e);
