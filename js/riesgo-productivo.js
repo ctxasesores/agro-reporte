@@ -34,6 +34,13 @@ function rpCVaR(xs, p){ // media de los valores <= percentil p (cola inferior)
 }
 function rpCount(xs){ return xs.filter(function(x){return x!=null&&isFinite(x);}).length; }
 
+// Texto del usuario dentro de HTML (nombres de cultivo, celdas pegadas).
+function rpEsc(s){
+  return String(s==null?'':s).replace(/[&<>"']/g, function(c){
+    return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+  });
+}
+
 // ---- Métricas de riesgo individual por cultivo ----
 function rpRiesgoIndividual(serie){
   var m=rpMedia(serie), sd=rpDesvio(serie), n=rpCount(serie);
@@ -110,26 +117,118 @@ function rpProyectarSimplex(v){
   return v.map(function(x){ return Math.max(0, x-theta); });
 }
 
+// ---- Proyección sobre el símplex con restricciones de doble cultivo ----
+// restr = [{ seg:[i,…], inv:j }]: la suma de los cultivos de segunda no puede
+// pasar al cultivo de invierno sobre el que se siembran (mismo campo).
+// Algoritmo de Dykstra: proyecta por turnos sobre el símplex y sobre cada
+// semiespacio suma(seg) − inv ≤ 0, con correcciones, y converge a la
+// proyección sobre la intersección.
+function rpProyectarRestringido(v, restr){
+  if(!restr || !restr.length) return rpProyectarSimplex(v);
+  var n = v.length, i, k;
+  var x = v.slice(), p = [], q = restr.map(function(){ var z=[]; for(var t=0;t<n;t++) z.push(0); return z; });
+  for(i=0;i<n;i++) p.push(0);
+  for(var it=0; it<500; it++){
+    var antes = x.slice();
+    var y = rpProyectarSimplex(x.map(function(xi,t){ return xi+p[t]; }));
+    for(i=0;i<n;i++) p[i] = x[i]+p[i]-y[i];
+    x = y;
+    for(k=0;k<restr.length;k++){
+      var r = restr[k];
+      var z = x.map(function(xi,t){ return xi+q[k][t]; });
+      var exceso = -z[r.inv];
+      r.seg.forEach(function(s){ exceso += z[s]; });
+      if(exceso > 0){
+        var d = exceso/(r.seg.length+1);
+        r.seg.forEach(function(s){ z[s] -= d; });
+        z[r.inv] += d;
+      }
+      for(i=0;i<n;i++) q[k][i] = x[i]+q[k][i]-z[i];
+      x = z;
+    }
+    var dif=0; for(i=0;i<n;i++) dif+=Math.abs(x[i]-antes[i]);
+    if(dif<1e-13) break;
+  }
+  return x.map(function(xi){ return Math.max(0, xi); });
+}
+
 // ---- Mínima varianza SOLO LARGO (0% a 100% por cultivo) ----
 // El óptimo sin restricciones puede dar pesos negativos o superiores a 100%
 // (matemáticamente válidos, agronómicamente imposibles: no se siembran hectáreas
 // negativas). Acá se minimiza w'Σw con w>=0 y suma(w)=1 por descenso proyectado.
-function rpMinVarianzaLongOnly(cov){
+// Con `restr`, además, lo de segunda no supera al cultivo de invierno sobre el
+// que se siembra. Sin `restr` el resultado es exactamente el de siempre.
+function rpMinVarianzaLongOnly(cov, restr){
   var n=cov.length;
   if(!n) return null;
+  var conRestr = !!(restr && restr.length);
   var w=[], i, j; for(i=0;i<n;i++) w.push(1/n);
+  if(conRestr) w = rpProyectarRestringido(w, restr);
   var maxDiag=0; for(i=0;i<n;i++) maxDiag=Math.max(maxDiag, Math.abs(cov[i][i]));
   var lr = maxDiag>0 ? 1/(4*maxDiag) : 0.1;
   for(var it=0; it<4000; it++){
     var grad=[];
     for(i=0;i<n;i++){ var g=0; for(j=0;j<n;j++) g+=2*cov[i][j]*w[j]; grad.push(g); }
     var nw=[]; for(i=0;i<n;i++) nw.push(w[i]-lr*grad[i]);
-    nw=rpProyectarSimplex(nw);
+    nw = conRestr ? rpProyectarRestringido(nw, restr) : rpProyectarSimplex(nw);
     var dif=0; for(i=0;i<n;i++) dif+=Math.abs(nw[i]-w[i]);
     w=nw;
     if(dif<1e-10) break;
   }
   return w;
+}
+
+// ---- Autovalores de una matriz simétrica (Jacobi cíclico) ----
+function rpJacobi(A){
+  var n = A.length, a = A.map(function(r){ return r.slice(); }), i, j, k;
+  var v = A.map(function(_,r){ return A.map(function(__,c){ return r===c ? 1 : 0; }); });
+  for(var barrido=0; barrido<100; barrido++){
+    var fuera = 0;
+    for(i=0;i<n;i++) for(j=i+1;j<n;j++) fuera += a[i][j]*a[i][j];
+    if(fuera < 1e-22) break;
+    for(var p=0;p<n;p++) for(var q=p+1;q<n;q++){
+      if(Math.abs(a[p][q]) < 1e-300) continue;
+      var th = (a[q][q]-a[p][p])/(2*a[p][q]);
+      var t = (th>=0 ? 1 : -1)/(Math.abs(th)+Math.sqrt(th*th+1));
+      var c = 1/Math.sqrt(t*t+1), s = t*c;
+      for(k=0;k<n;k++){ var akp=a[k][p], akq=a[k][q]; a[k][p]=c*akp-s*akq; a[k][q]=s*akp+c*akq; }
+      for(k=0;k<n;k++){ var apk=a[p][k], aqk=a[q][k]; a[p][k]=c*apk-s*aqk; a[q][k]=s*apk+c*aqk; }
+      for(k=0;k<n;k++){ var vkp=v[k][p], vkq=v[k][q]; v[k][p]=c*vkp-s*vkq; v[k][q]=s*vkp+c*vkq; }
+    }
+  }
+  return { valores: a.map(function(r,d){ return r[d]; }), vectores: v };
+}
+
+// ---- Covarianza válida (semidefinida positiva) ----
+// La covarianza por pares mide cada celda sobre las campañas comunes de ese
+// par. Con muchas columnas y pocas campañas en común, el conjunto puede no
+// ser una covarianza posible: aparecen combinaciones con «varianza negativa»
+// y el panel mostraba «variabilidad 0,0%». Se corrige en la matriz de
+// correlación: los autovalores negativos pasan a 0 y se vuelve a poner 1 en
+// la diagonal. Los desvíos de cada cultivo no cambian.
+// No se usan solo las campañas completas (como en el tambo) porque una sola
+// columna con un hueco en la campaña de la sequía la sacaría para todos.
+// Si la matriz ya era válida, se devuelve sin tocar.
+function rpReparaPSD(cov){
+  var n = cov.length, i, j;
+  var sd = cov.map(function(r,d){ return Math.sqrt(Math.max(r[d],0)); });
+  var act = []; for(i=0;i<n;i++) if(sd[i] > 0) act.push(i);
+  if(act.length < 2) return { cov: cov, reparada: false, minAutovalor: null };
+  var R = act.map(function(a){ return act.map(function(b){ return cov[a][b]/(sd[a]*sd[b]); }); });
+  var e = rpJacobi(R);
+  var minAv = Math.min.apply(null, e.valores);
+  if(minAv >= -1e-10) return { cov: cov, reparada: false, minAutovalor: minAv };
+  var m = act.length;
+  var R2 = R.map(function(_,a){ return R.map(function(__,b){
+    var s = 0; for(var k=0;k<m;k++) s += Math.max(e.valores[k],0)*e.vectores[a][k]*e.vectores[b][k];
+    return s;
+  }); });
+  var nueva = cov.map(function(r){ return r.slice(); });
+  act.forEach(function(a, ia){ act.forEach(function(b, ib){
+    var den = Math.sqrt(R2[ia][ia]*R2[ib][ib]);
+    nueva[a][b] = (den>0 ? R2[ia][ib]/den : (a===b ? 1 : 0))*sd[a]*sd[b];
+  }); });
+  return { cov: nueva, reparada: true, minAutovalor: minAv };
 }
 
 // ---- Riesgo (desvío) de una cartera dado pesos y covarianza ----
@@ -651,6 +750,12 @@ function rpzPrecargar(){
     };
   });
   RP.filas.reverse();        // la grilla va de la campaña más nueva a la más vieja
+  // Marca de origen: estas columnas son promedios del departamento. El rinde a
+  // proteger les aplica el aforo (la variabilidad de un campo es mayor).
+  RP.zonal = { prov: RPZ.prov.p, pid: RPZ.prov.pid || null, did: rpzEl('rpz_dep').value,
+               depto: dep, cultivos: RP.cultivos.slice() };
+  RP.cerosOk = [];
+  RP.dobleSugerido = false;
 
   rpRenderGrilla();
   rpRenderTodo();
@@ -673,7 +778,11 @@ var RP = {
   // Antes, cualquier guardado posterior renombraba la fila vinculada y el
   // análisis previo desaparecía de la lista — por eso parecía que no se podían
   // guardar más de tres.
-  localNombre: ''
+  localNombre: '',
+  zonal: null,        // {prov, pid, did, depto, cultivos[]}: columnas precargadas del departamento
+  aforo: null,        // factor de aforo elegido; null = RP_AFORO_DEFECTO
+  nivelProt: 1,       // rinde a proteger: 1 = media − 1 desvío (68%), 2 = media − 2 desvíos (95%)
+  cerosOk: []         // ceros confirmados como pérdida total: 'cultivo|campaña'
 };
 
 function rpNuevaFila(camp){
@@ -720,13 +829,17 @@ function rpRenderGrilla(){
 function rpEditarCamp(fi, val){ if(RP.filas[fi]) RP.filas[fi].camp = val; }
 function rpEditarVal(fi, ci, val){
   if(!RP.filas[fi]) return;
-  var t = String(val).trim().replace(',','.');
-  var n = (t==='') ? null : parseFloat(t);
-  RP.filas[fi].v[ci] = (n!=null && isFinite(n)) ? n : null;
+  RP.filas[fi].v[ci] = rpNumero(val);   // «4.698» = 4698 y «31,5» = 31,5 (formato argentino)
   rpRenderTodo();              // recalcula sin redibujar la grilla (no pierde el foco)
 }
 function rpRenombrarCultivo(i, val){
+  var ant = RP.cultivos[i];
   RP.cultivos[i] = val;
+  // La marca de «serie del departamento» sigue a la columna aunque cambie el nombre.
+  if(RP.zonal && Array.isArray(RP.zonal.cultivos)){
+    var k = RP.zonal.cultivos.indexOf(ant);
+    if(k >= 0) RP.zonal.cultivos[k] = val;
+  }
   rpRenderTodo();
 }
 function rpQuitarCultivo(i){
@@ -754,10 +867,99 @@ function rpQuitarFila(fi){
   rpRenderGrilla(); rpRenderTodo();
 }
 
-/* ---------- Pegar desde Excel ---------- */
-// Acepta un bloque TSV/CSV. Primera columna = campaña; el resto, rindes.
-// Si la primera fila trae texto no numérico en las columnas de datos, se toma como encabezado.
-function rpPegarDesdeTexto(texto){
+/* ---------- Números con formato argentino ----------
+   Un Excel en castellano copia «4.698» (punto de miles) y «31,5» (coma
+   decimal). Con parseFloat, «4.698» quedaba 4,698: el rinde mil veces más
+   chico. Y como los valores menores a 1.000 vienen sin punto («872»), en una
+   misma columna convivían escalas distintas sin ningún error a la vista: la
+   peor campaña podía quedar como la mejor. Lo mismo pasaba al tipear
+   hectáreas o costos («1.500» ha quedaban 1,5).
+
+   rpSepDecimal mira todas las celdas de una columna y decide cuál es el
+   separador decimal:
+     'coma'  → los puntos son de miles: «4.698» = 4698 · «4.698,5» = 4698,5
+     'punto' → las comas son de miles:  «4,698» = 4698 · «4698.5» = 4698,5
+     null    → sin pista: el punto seguido de exactamente tres cifras es de
+               miles (es lo que copia un Excel en castellano) y la coma es
+               decimal.
+   rpNumero devuelve null para lo que no es un número.                        */
+function rpLimpioNum(txt){ return String(txt==null?'':txt).replace(/[\s  ]/g,''); }
+function rpSepDecimal(celdas){
+  var coma = false, punto = false;
+  (celdas||[]).forEach(function(c){
+    var t = rpLimpioNum(c);
+    if(!t) return;
+    var ic = t.lastIndexOf(','), ip = t.lastIndexOf('.');
+    if(ic>=0 && ip>=0){ if(ic>ip) coma = true; else punto = true; return; }
+    if(ic>=0 && !/^-?\d{1,3}(,\d{3})+$/.test(t)) coma = true;    // 31,5 · 4,25
+    if(ip>=0 && !/^-?\d{1,3}(\.\d{3})+$/.test(t)) punto = true;  // 31.5 · 4.25
+  });
+  if(coma && !punto) return 'coma';
+  if(punto && !coma) return 'punto';
+  return null;
+}
+function rpNumero(txt, sep){
+  var t = rpLimpioNum(txt);
+  if(t==='') return null;
+  if(sep==='punto') t = t.replace(/,/g,'');
+  else if(sep==='coma') t = t.replace(/\./g,'').replace(',', '.');
+  else if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g,'').replace(',', '.');
+  else if(/^-?\d{1,3}(,\d{3})+\.\d+$/.test(t) || /^-?\d{1,3}(,\d{3}){2,}$/.test(t)) t = t.replace(/,/g,'');
+  else t = t.replace(',', '.');
+  if(!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
+  var n = parseFloat(t);
+  return isFinite(n) ? n : null;
+}
+
+/* ---------- Pegar desde Excel ----------
+   Acepta un bloque TSV/CSV. Primera columna = campaña; el resto, rindes.
+   Si la primera fila trae texto no numérico en las columnas de datos, se
+   toma como encabezado.
+
+   Antes de cargar se muestra una vista previa por columna: cómo se leyó el
+   número, en qué unidad parece venir (qq/ha, kg/ha o tn/ha) y los avisos de
+   columna sospechosa. La unidad se puede cambiar antes de confirmar.        */
+var RP_UNIDAD = {
+  qq: { f: 1,    txt: 'qq/ha' },
+  kg: { f: 0.01, txt: 'kg/ha' },
+  tn: { f: 10,   txt: 'tn/ha' }
+};
+var RP_PEGADO = null;    // lo leído y todavía no confirmado
+
+function rpMediana(xs){
+  var v = xs.filter(function(x){ return x!=null && isFinite(x); }).sort(function(a,b){ return a-b; });
+  if(!v.length) return NaN;
+  var m = Math.floor(v.length/2);
+  return v.length % 2 ? v[m] : (v[m-1]+v[m])/2;
+}
+
+// Unidad probable de una columna. Solo kg/ha es inequívoco (ningún cultivo
+// rinde 200 qq/ha de mediana); tn/ha se sugiere en la vista previa pero no
+// se aplica solo, porque un garbanzo o un cártamo rinden legítimamente
+// menos de 15 qq/ha.
+function rpUnidadSugerida(vals){
+  var med = rpMediana(vals.filter(function(x){ return x>0; }));
+  return (med > 200) ? 'kg' : 'qq';
+}
+
+// Avisos de una columna ya convertida a qq/ha.
+function rpAvisosColumna(nombre, qq){
+  var av = [];
+  var pos = qq.filter(function(x){ return x!=null && x>0; });
+  if(pos.length >= 2){
+    var mx = Math.max.apply(null, pos), mn = Math.min.apply(null, pos);
+    if(mx/mn > 20) av.push('valores muy dispersos (el mayor es '+rpFmt(mx/mn,0)+' veces el menor): ¿mezcla de unidades?');
+  }
+  var techo = /ma[ií]z|sorgo/i.test(String(nombre||'')) ? 250 : 150;
+  var fuera = pos.filter(function(x){ return x > techo; }).length;
+  if(fuera) av.push(fuera+' valor'+(fuera>1?'es':'')+' arriba de '+techo+' qq/ha');
+  var med = rpMediana(pos);
+  if(isFinite(med) && med < 8) av.push('mediana de '+rpFmt(med,1)+' qq/ha: ¿viene en tn/ha?');
+  return av;
+}
+
+// Lee el texto pegado sin tocar el estado del panel.
+function rpAnalizarPegado(texto){
   var lineas = String(texto).replace(/\r/g,'').split('\n').filter(function(l){ return l.trim()!==''; });
   if(!lineas.length) return { ok:false, msg:'No hay datos para pegar.' };
   var sep = lineas[0].indexOf('\t')>=0 ? '\t' : (lineas[0].indexOf(';')>=0 ? ';' : ',');
@@ -765,44 +967,205 @@ function rpPegarDesdeTexto(texto){
 
   // ¿la primera fila es encabezado? (sus celdas de datos no son números)
   var prim = tabla[0].slice(1);
-  var esHeader = prim.length && prim.every(function(c){ return c!=='' && !isFinite(parseFloat(c.replace(',','.'))); });
+  var esHeader = prim.length && prim.every(function(c){ return c!=='' && rpNumero(c)==null; });
   var cabecera = esHeader ? tabla.shift() : null;
-
   if(!tabla.length) return { ok:false, msg:'Solo se encontró el encabezado.' };
 
-  // cultivos: los del encabezado si vino, si no se mantienen los actuales (ajustando cantidad)
   var nCols = Math.max.apply(null, tabla.map(function(r){ return r.length-1; }));
+  var nombres;
   if(cabecera){
-    RP.cultivos = cabecera.slice(1, nCols+1).map(function(c,i){ return c || ('Cultivo '+(i+1)); });
+    nombres = cabecera.slice(1, nCols+1).map(function(c,i){ return c || ('Cultivo '+(i+1)); });
+    while(nombres.length < nCols) nombres.push('Cultivo '+(nombres.length+1));
   } else {
-    while(RP.cultivos.length < nCols) RP.cultivos.push('Cultivo '+(RP.cultivos.length+1));
-    RP.cultivos = RP.cultivos.slice(0, Math.max(nCols,1));
+    nombres = RP.cultivos.slice();
+    while(nombres.length < nCols) nombres.push('Cultivo '+(nombres.length+1));
+    nombres = nombres.slice(0, Math.max(nCols,1));
   }
 
-  RP.filas = tabla.map(function(r){
-    var f = { camp: r[0]||'', v: [] };
-    for(var i=0;i<RP.cultivos.length;i++){
-      var c = (r[i+1]||'').replace(',','.');
-      var n = (c==='') ? null : parseFloat(c);
-      f.v.push((n!=null && isFinite(n)) ? n : null);
-    }
-    return f;
+  var columnas = nombres.map(function(nom, i){
+    var crudas = tabla.map(function(r){ return r[i+1]||''; });
+    // Con una coma en el separador de campos (CSV) no puede haber coma decimal.
+    var sd = (sep===',') ? 'punto' : rpSepDecimal(crudas);
+    var vals = crudas.map(function(c){ return rpNumero(c, sd); });
+    return { nombre: nom, crudas: crudas, sep: sd, vals: vals, unidad: rpUnidadSugerida(vals) };
   });
+  return { ok:true, camps: tabla.map(function(r){ return r[0]||''; }), columnas: columnas };
+}
+
+function rpColumnaEnQq(col){
+  var f = RP_UNIDAD[col.unidad].f;
+  return col.vals.map(function(x){ return x==null ? null : Math.round(x*f*100)/100; });
+}
+
+// Carga lo leído en la grilla, con la unidad elegida en cada columna.
+function rpAplicarPegado(p){
+  RP.cultivos = p.columnas.map(function(c){ return c.nombre; });
+  var qq = p.columnas.map(rpColumnaEnQq);
+  RP.filas = p.camps.map(function(camp, k){
+    return { camp: camp, v: qq.map(function(col){ return col[k]; }) };
+  });
+  // La serie nueva es del cliente: no hereda la marca de serie del departamento,
+  // ni ceros confirmados, y el doble cultivo se vuelve a sugerir.
+  RP.zonal = null;
+  RP.cerosOk = [];
+  RP.dobleSugerido = false;
   rpRenderGrilla(); rpRenderTodo();
   return { ok:true, msg:'Se cargaron '+RP.filas.length+' campañas y '+RP.cultivos.length+' cultivos.' };
+}
+
+// Pega y carga en un paso, con la unidad sugerida (sin vista previa).
+function rpPegarDesdeTexto(texto){
+  var p = rpAnalizarPegado(texto);
+  if(!p.ok) return p;
+  return rpAplicarPegado(p);
+}
+
+function rpRenderPegarPrev(){
+  var box = document.getElementById('rp_pegar_prev');
+  if(!box) return;
+  var p = RP_PEGADO;
+  if(!p){ box.style.display = 'none'; box.innerHTML = ''; return; }
+  var conAviso = 0;
+  var h = '<div class="rp-sub" style="margin-top:4px">Antes de cargar: revisá cómo se leyó cada columna</div>'
+    + '<div class="rp-tabla-wrap"><table class="rp-tabla rp-prev"><thead><tr>'
+    + '<th>Columna</th><th>Así vino</th><th>Unidad</th><th>Mediana<br><small>qq/ha</small></th>'
+    + '<th>Rango<br><small>qq/ha</small></th><th>Avisos</th></tr></thead><tbody>';
+  p.columnas.forEach(function(col, i){
+    var qq = rpColumnaEnQq(col);
+    var pos = qq.filter(function(x){ return x!=null && x>0; });
+    var av = rpAvisosColumna(col.nombre, qq);
+    if(av.length) conAviso++;
+    var muestra = col.crudas.filter(function(c){ return c!==''; }).slice(0,3).map(rpEsc).join(' · ');
+    var opts = Object.keys(RP_UNIDAD).map(function(k){
+      return '<option value="'+k+'"'+(k===col.unidad?' selected':'')+'>'+RP_UNIDAD[k].txt+'</option>';
+    }).join('');
+    h += '<tr' + (av.length ? ' class="rp-prev-aviso"' : '') + '>'
+      + '<td class="rp-nom">'+rpEsc(col.nombre)+'</td>'
+      + '<td class="rp-prev-muestra">'+(muestra||'—')+'</td>'
+      + '<td><select onchange="rpCambiarUnidadPegado('+i+',this.value)">'+opts+'</select></td>'
+      + '<td>'+rpFmt(rpMediana(pos),1)+'</td>'
+      + '<td>'+(pos.length ? rpFmt(Math.min.apply(null,pos),1)+' – '+rpFmt(Math.max.apply(null,pos),1) : '—')+'</td>'
+      + '<td class="rp-prev-av">'+(av.length ? av.map(rpEsc).join('<br>') : '<span class="rp-prev-ok">OK</span>')+'</td>'
+      + '</tr>';
+  });
+  h += '</tbody></table></div>';
+  h += '<p class="rp-expl" style="margin-top:8px">'+p.camps.length+' campañas × '+p.columnas.length+' cultivos. '
+    + 'La grilla trabaja en <b>qq/ha</b>: los kg/ha se dividen por 100 y las tn/ha se multiplican por 10. '
+    + (conAviso ? '<b>Hay '+conAviso+' columna'+(conAviso>1?'s':'')+' con avisos</b>: revisá la unidad antes de cargar.' : 'Todo parece en orden.')
+    + '</p>';
+  h += '<div class="rp-pegar-acc">'
+    + '<button class="rp-btn rp-btn-ok" onclick="rpConfirmarPegado()">Confirmar y cargar</button>'
+    + '<button class="rp-btn" onclick="rpCancelarPegado()">Volver</button></div>';
+  box.innerHTML = h;
+  box.style.display = 'block';
+}
+
+function rpCambiarUnidadPegado(i, u){
+  if(!RP_PEGADO || !RP_PEGADO.columnas[i] || !RP_UNIDAD[u]) return;
+  RP_PEGADO.columnas[i].unidad = u;
+  rpRenderPegarPrev();
+}
+function rpCancelarPegado(){
+  RP_PEGADO = null;
+  rpRenderPegarPrev();
+}
+function rpConfirmarPegado(){
+  if(!RP_PEGADO) return;
+  var r = rpAplicarPegado(RP_PEGADO);
+  RP_PEGADO = null;
+  rpRenderPegarPrev();
+  var fb = document.getElementById('rp_pegar_fb');
+  if(fb){ fb.textContent = r.msg; fb.className = 'rp-fb ok'; fb.style.display='block'; }
+  var ta = document.getElementById('rp_pegar_ta'); if(ta) ta.value = '';
+  setTimeout(function(){
+    var b = document.getElementById('rp_pegar_box'); if(b) b.style.display = 'none';
+    if(fb) fb.style.display = 'none';
+  }, 1500);
 }
 
 function rpAbrirPegar(){
   var box = document.getElementById('rp_pegar_box');
   if(box) box.style.display = (box.style.display==='none') ? 'block' : 'none';
+  RP_PEGADO = null;
+  rpRenderPegarPrev();
 }
 function rpProcesarPegado(){
   var ta = document.getElementById('rp_pegar_ta');
   if(!ta) return;
-  var r = rpPegarDesdeTexto(ta.value);
   var fb = document.getElementById('rp_pegar_fb');
-  if(fb){ fb.textContent = r.msg; fb.className = 'rp-fb ' + (r.ok?'ok':'err'); fb.style.display='block'; }
-  if(r.ok){ ta.value=''; setTimeout(function(){ var b=document.getElementById('rp_pegar_box'); if(b) b.style.display='none'; }, 1200); }
+  var p = rpAnalizarPegado(ta.value);
+  if(!p.ok){
+    if(fb){ fb.textContent = p.msg; fb.className = 'rp-fb err'; fb.style.display='block'; }
+    return;
+  }
+  if(fb) fb.style.display = 'none';
+  RP_PEGADO = p;
+  rpRenderPegarPrev();
+}
+
+/* ---------- Aviso de ceros y de valores fuera de rango ----------
+   Vacío ≠ cero: una celda vacía es «ese año no se sembró» y un 0 es una
+   pérdida total. Un 0 cargado por un cultivo que no se sembró infla mucho el
+   riesgo y la pérdida esperada, sin ningún error a la vista. Cada 0 se
+   pregunta: se vacía, o se confirma como pérdida total (y no se pregunta más). */
+function rpClaveCero(fi, ci){ return String(RP.cultivos[ci]) + '|' + String((RP.filas[fi]||{}).camp); }
+function rpCerosPendientes(){
+  var ok = RP.cerosOk || [], out = [];
+  RP.filas.forEach(function(f, fi){
+    f.v.forEach(function(x, ci){
+      if(x === 0 && ci < RP.cultivos.length && ok.indexOf(rpClaveCero(fi, ci)) < 0) out.push({ fi: fi, ci: ci });
+    });
+  });
+  return out;
+}
+function rpTechoQq(nombre){ var n = rpNorm(nombre); return (n.indexOf('maiz')>=0 || n.indexOf('sorgo')>=0) ? 250 : 150; }
+
+function rpRenderCeros(){
+  var cont = document.getElementById('rp_ceros');
+  if(!cont) return;
+  var pend = rpCerosPendientes();
+  var altos = [];
+  RP.filas.forEach(function(f){
+    f.v.forEach(function(x, ci){
+      if(ci < RP.cultivos.length && x != null && x > rpTechoQq(RP.cultivos[ci])) altos.push(RP.cultivos[ci] + ' ' + f.camp + ': ' + rpFmt(x, 0));
+    });
+  });
+  if(!pend.length && !altos.length){ cont.innerHTML = ''; return; }
+  var h = '<div class="rp-avisos">';
+  if(pend.length){
+    h += '<div class="rp-aviso rp-ceros">⚠ <b>' + (pend.length===1 ? 'Hay una celda en 0' : 'Hay '+pend.length+' celdas en 0') + '.</b> '
+      + 'Un 0 cuenta como <b>pérdida total</b>. Si ese año no se sembró, la celda va vacía.'
+      + '<div class="rp-ceros-lista">';
+    pend.forEach(function(p){
+      h += '<span class="rp-cero"><span>' + rpEsc(RP.cultivos[p.ci]) + ' · ' + rpEsc(RP.filas[p.fi].camp || 'sin campaña') + '</span>'
+        + '<button class="rp-mini" onclick="rpVaciarCero('+p.fi+','+p.ci+')">No se sembró</button>'
+        + '<button class="rp-mini" onclick="rpConfirmarCero('+p.fi+','+p.ci+')">Fue pérdida total</button></span>';
+    });
+    h += '</div>';
+    if(pend.length > 1) h += '<button class="rp-mini" onclick="rpVaciarCeros()">Vaciar todas: no se sembraron</button>';
+    h += '</div>';
+  }
+  if(altos.length){
+    h += '<div class="rp-aviso">⚠ Valores fuera de rango para una grilla en qq/ha: '
+      + altos.slice(0, 6).map(rpEsc).join(' · ') + (altos.length > 6 ? ' y ' + (altos.length-6) + ' más' : '')
+      + '. Si están en kg/ha, dividilos por 100.</div>';
+  }
+  h += '</div>';
+  cont.innerHTML = h;
+}
+function rpVaciarCero(fi, ci){
+  if(RP.filas[fi] && RP.filas[fi].v[ci] === 0) RP.filas[fi].v[ci] = null;
+  rpRenderGrilla(); rpRenderTodo();
+}
+function rpVaciarCeros(){
+  rpCerosPendientes().forEach(function(p){ RP.filas[p.fi].v[p.ci] = null; });
+  rpRenderGrilla(); rpRenderTodo();
+}
+function rpConfirmarCero(fi, ci){
+  if(!RP.cerosOk) RP.cerosOk = [];
+  var k = rpClaveCero(fi, ci);
+  if(RP.cerosOk.indexOf(k) < 0) RP.cerosOk.push(k);
+  rpRenderCeros();
 }
 
 /* ============================================================
@@ -985,29 +1348,60 @@ function rpRenderCorrelaciones(){
    ============================================================ */
 function rpCalcularOptimo(){
   var vs = rpShocksValidos();
+  RP.optimoExcluidos = [];
   if(vs.length<2) return null;
   var mat = rpMatrizCov(vs.map(function(v){ return v.s; }));
-  // si alguna covarianza no es finita, no se puede optimizar
-  for(var i=0;i<mat.cov.length;i++) for(var j=0;j<mat.cov.length;j++){ if(!isFinite(mat.cov[i][j])) return null; }
-  var pesos = rpMinVarianzaLongOnly(mat.cov);   // 0%-100% por cultivo
+  // Una columna sin campañas en común con alguna otra deja una covarianza sin
+  // dato. Antes eso dejaba sin óptimo a todo el análisis (y el panel seguía
+  // mostrando y guardando el óptimo anterior). Ahora sale del cálculo la
+  // columna con más cruces sin dato, de a una, y se avisa cuáles salieron.
+  var excl = [];
+  while(vs.length >= 2){
+    var peor = -1, iPeor = -1;
+    mat.cov.forEach(function(fila, i){
+      var malos = fila.filter(function(x){ return !isFinite(x); }).length;
+      if(malos > peor || (malos === peor && malos > 0 && rpCount(vs[i].s) < rpCount(vs[iPeor].s))){ peor = malos; iPeor = i; }
+    });
+    if(peor <= 0) break;
+    excl.push(vs[iPeor].nombre);
+    vs.splice(iPeor, 1);
+    mat = rpMatrizCov(vs.map(function(v){ return v.s; }));
+  }
+  RP.optimoExcluidos = excl;
+  if(vs.length < 2) return null;
+  var nombres = vs.map(function(v){ return v.nombre; });
+  var rep = rpReparaPSD(mat.cov);                  // matriz válida (si ya lo era, la misma)
+  var restr = rpRestriccionesDoble(nombres);       // segunda ≤ invierno del mismo campo
+  var pesos = rpMinVarianzaLongOnly(rep.cov, restr);   // 0%-100% por cultivo
   if(!pesos) return null;
-  return { nombres: vs.map(function(v){ return v.nombre; }), pesos: pesos, cov: mat.cov,
-           riesgo: rpRiesgoCartera(pesos, mat.cov), comunes: mat.comunes };
+  return { nombres: nombres, pesos: pesos, cov: rep.cov,
+           riesgo: rpRiesgoCartera(pesos, rep.cov), comunes: mat.comunes,
+           excluidos: excl, reparada: rep.reparada,
+           restricciones: restr.map(function(r){
+             return { segunda: r.seg.map(function(s){ return nombres[s]; }), invierno: nombres[r.inv] };
+           }) };
 }
 
 function rpRenderOptimo(){
   var cont = document.getElementById('rp_optimo');
   if(!cont) return;
   var o = rpCalcularOptimo();
+  // Si no hay óptimo, no queda uno viejo: el planteo y el guardado usaban
+  // RP.optimo aunque ya no correspondiera a la grilla.
+  RP.optimo = o;
   if(!o){
-    cont.innerHTML = '<div class="rp-vacio">Se necesitan al menos 2 cultivos con campañas en común para calcular la combinación de menor riesgo.</div>';
+    var fuera = RP.optimoExcluidos || [];
+    cont.innerHTML = '<div class="rp-vacio">Se necesitan al menos 2 cultivos con 3 o más campañas, y con campañas en común entre sí, para calcular la combinación de menor riesgo.'
+      + (fuera.length ? '<br>Sin campañas en común con el resto: ' + fuera.map(rpEsc).join(', ') + '.' : '')
+      + '</div>';
     return;
   }
-  RP.optimo = o;   // guardado para comparar con el planteo del usuario
 
   var h = '<div class="rp-sub">Combinación de menor riesgo</div>';
   h += '<p class="rp-expl">Esta es la distribución de hectáreas que <b>menos variabilidad de rinde</b> habría tenido según tu historia, '
-    +  'con cada cultivo entre 0% y 100%. Es un resultado estadístico: no considera rotación, precios, contratos ni límites agronómicos.</p>';
+    +  'con cada cultivo entre 0% y 100%'
+    +  (o.restricciones.length ? ' y <b>lo de segunda nunca por encima del cultivo de invierno sobre el que se siembra</b>' : '')
+    +  '. Es un resultado estadístico: no considera rotación, precios, contratos ni límites agronómicos.</p>';
   h += '<div class="rp-opt-grid">';
   o.nombres.forEach(function(n,i){
     var pct = o.pesos[i]*100;
@@ -1019,7 +1413,11 @@ function rpRenderOptimo(){
       +  '</div>';
   });
   h += '</div>';
-  h += '<div class="rp-opt-resumen">Variabilidad de la cartera óptima: <b>'+rpFmt(o.riesgo*100,1)+'%</b> '
+  // Nunca un «0,0%»: si la variabilidad conjunta da prácticamente cero, es que
+  // la historia en común no alcanza para medirla, no que el riesgo desaparezca.
+  var sinMedida = !(o.riesgo >= 0.0005);
+  h += '<div class="rp-opt-resumen">Variabilidad de la cartera óptima: <b>'
+    +  (sinMedida ? 'no se puede medir' : rpFmt(o.riesgo*100,1)+'%') + '</b> '
     +  '<small>(desvío del rinde conjunto respecto de su media)</small></div>';
   // Si el modelo concentra casi todo en un cultivo, conviene explicar por qué.
   var maxPeso = Math.max.apply(null, o.pesos);
@@ -1034,6 +1432,30 @@ function rpRenderOptimo(){
     h += '<div class="rp-avisos"><div class="rp-aviso">⚠ Algunos cultivos quedan en 0%: según tu historia no ayudan a bajar la variabilidad del conjunto. '
       +  'Puede que igual convengan por precio, rotación o logística.</div></div>';
   }
+  var notas = [];
+  if(sinMedida){
+    notas.push('La historia que tienen en común tus cultivos no alcanza para medir la variabilidad del conjunto. '
+      + 'Cargá más campañas en las que estén todos.');
+  }
+  if(o.excluidos.length){
+    notas.push('Quedan afuera de este cálculo, porque no tienen campañas en común con algún otro cultivo: <b>'
+      + o.excluidos.map(rpEsc).join(', ') + '</b>. Cargá años en común para sumarlos.');
+  }
+  if(o.reparada){
+    notas.push('Algunos cultivos tienen pocas campañas en común, y sus relaciones medidas de a pares no cerraban entre sí. '
+      + 'Se ajustaron a la combinación coherente más cercana, sin cambiar la variabilidad de cada cultivo. '
+      + 'El resultado es aproximado: con más años en común mejora.');
+  }
+  if(notas.length){
+    h += '<div class="rp-avisos">' + notas.map(function(t){ return '<div class="rp-aviso">⚠ '+t+'</div>'; }).join('') + '</div>';
+  }
+  if(o.restricciones.length){
+    h += '<div class="rp-doble-info"><b>Doble cultivo respetado:</b> '
+      + o.restricciones.map(function(r){
+          return r.segunda.map(rpEsc).join(' + ') + ' no supera a ' + rpEsc(r.invierno);
+        }).join(' · ')
+      + '.</div>';
+  }
   cont.innerHTML = h;
 }
 
@@ -1044,24 +1466,85 @@ function rpRenderOptimo(){
 // ── Doble cultivo: el cultivo de invierno comparte lote con uno de verano ──
 // (trigo/cebada + soja o maíz de segunda). Sin esto se contarían dos veces
 // las mismas hectáreas: 100 soja 1ª + 100 soja 2ª + 100 trigo son 200 ha, no 300.
-var RP_INVIERNO = ['trigo','cebada','avena','centeno','colza','canola','arveja','garbanzo','vicia'];
-var RP_SEGUNDA  = ['segunda','2a','2ª','2da'];
+var RP_INVIERNO = ['trigo','cebada','avena','centeno','colza','canola','carinata','arveja','garbanzo','lenteja','vicia'];
 
+// Nombre en minúsculas y sin tildes: «Maíz tardío» y «MAIZ TARDIO» se leen igual.
+function rpNorm(nombre){
+  return String(nombre||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+}
 function rpEsInvierno(nombre){
-  var n = String(nombre||'').toLowerCase();
+  var n = rpNorm(nombre);
   return RP_INVIERNO.some(function(c){ return n.indexOf(c)>=0; });
 }
+// «segunda», «2da», «2a», «2ª», «2°», «2º», «2 do»…
 function rpEsDeSegunda(nombre){
-  var n = String(nombre||'').toLowerCase();
-  return RP_SEGUNDA.some(function(c){ return n.indexOf(c)>=0; });
+  var n = rpNorm(nombre);
+  return n.indexOf('segunda')>=0 || /(^|[^0-9])2\s*(da|do|a|o|ª|º|°)(?![a-z])/.test(n);
 }
+
+// Campo o ambiente de una columna: lo que queda del nombre al sacar el cultivo
+// y la época. «SOJA 2° NORTE» → «norte», «Trigo A1» → «a1», «Soja de primera» → «».
+var RP_PALABRAS_CULTIVO = ['soja','maiz','trigo','cebada','avena','centeno','colza','canola','carinata',
+  'girasol','sorgo','mani','arveja','garbanzo','lenteja','algodon','arroz','poroto','lino','alpiste',
+  'mijo','cartamo','vicia','cervecera','forrajera','candeal','de','y','/','-'];
+var RP_PALABRAS_EPOCA = /^(primera|segunda|temprano|temprana|tardio|tardia|tard|tdo|temp|1|2|1ra|2da|1a|2a|1o|2o|1do|2do|ra|da|1ª|2ª|1º|2º|1°|2°|ª|º|°)$/;
+function rpCampoDe(nombre){
+  return rpNorm(nombre).split(/\s+/).filter(function(t){
+    return t && RP_PALABRAS_CULTIVO.indexOf(t)<0 && !RP_PALABRAS_EPOCA.test(t);
+  }).join(' ');
+}
+
 // Sugiere sobre qué cultivo de invierno va un cultivo de segunda.
 // La soja y el maíz DE SEGUNDA se siembran sobre el trigo (o cebada) ya cosechado.
 // Ojo: "maíz tardío" NO es maíz de segunda — ese va en lote propio.
+// Con columnas por campo, se busca el invierno del MISMO campo: la soja de
+// segunda de un campo no puede ir sobre el trigo de otro.
 function rpSocioSugerido(nombreSegunda){
   var inv = RP.cultivos.filter(function(c){ return rpEsInvierno(c); });
-  var trigo = inv.find(function(c){ return String(c).toLowerCase().indexOf('trigo')>=0; });
+  var campo = rpCampoDe(nombreSegunda);
+  if(campo){
+    var mismo = inv.filter(function(c){ return rpCampoDe(c)===campo; });
+    inv = mismo.length ? mismo : inv.filter(function(c){ return !rpCampoDe(c); });
+  }
+  var trigo = inv.find(function(c){ return rpNorm(c).indexOf('trigo')>=0; });
   return trigo || (inv.length ? inv[0] : '');
+}
+
+// Un par de doble cultivo tiene sentido solo como segunda → invierno. Hay
+// análisis viejos con la clave al revés ({"Trigo":"Soja 2da"}); se ignoran para
+// no contar dos veces el solape ni restringir el óptimo al revés.
+function rpParDobleValido(seg, inv){
+  return !!(inv && inv!==seg && rpEsDeSegunda(seg) && !rpEsInvierno(seg) && rpEsInvierno(inv));
+}
+
+// Completa la sugerencia de doble cultivo para los de segunda que no tienen
+// una elección guardada. «Lote propio» queda guardado como '' y se respeta.
+function rpSugerirDoble(){
+  if(!RP.doble) RP.doble = {};
+  if(RP.dobleSugerido) return;
+  var vs = rpCultivosValidos();
+  if(!vs.length) return;
+  RP.dobleSugerido = true;
+  vs.forEach(function(v){
+    if(rpEsDeSegunda(v.nombre) && !rpEsInvierno(v.nombre) && RP.doble[v.nombre]===undefined){
+      var socio = rpSocioSugerido(v.nombre);
+      if(socio) RP.doble[v.nombre] = socio;
+    }
+  });
+}
+
+// Restricciones de doble cultivo para el óptimo, sobre las columnas que entran
+// al cálculo: [{ seg:[índices de segunda], inv:índice del invierno }].
+function rpRestriccionesDoble(nombres){
+  var doble = RP.doble || {}, porInv = {};
+  nombres.forEach(function(n, i){
+    var inv = doble[n];
+    if(!rpParDobleValido(n, inv)) return;
+    var j = nombres.indexOf(inv);
+    if(j < 0) return;                 // el invierno no entra al cálculo
+    (porInv[j] = porInv[j] || []).push(i);
+  });
+  return Object.keys(porInv).map(function(j){ return { seg: porInv[j], inv: Number(j) }; });
 }
 
 // Superficie física: descuenta las hectáreas compartidas por doble cultivo.
@@ -1080,7 +1563,7 @@ function rpSuperficie(soloEstos){
   // doble[cultivoDeSegunda] = cultivo de invierno sobre cuyo lote se siembra.
   nombres.forEach(function(seg){
     var inv = doble[seg];
-    if(!inv || inv===seg || !(has[seg]>0)) return;
+    if(!rpParDobleValido(seg, inv) || !(has[seg]>0)) return;   // claves al revés: se ignoran
     if(nombres.indexOf(inv) < 0) return;        // el socio quedó fuera del subconjunto
     var comp = Math.min(has[seg], restante[inv]||0);   // ha realmente compartidas
     if(comp>0){ solape += comp; restante[inv] -= comp; pares.push({segunda:seg, invierno:inv, ha:comp}); }
@@ -1096,15 +1579,7 @@ function rpRenderPlanteoInputs(){
   if(!RP.has) RP.has = {};
   if(!RP.doble) RP.doble = {};
   // Sugerencia automática: trigo/cebada suelen compartir lote con la soja de segunda.
-  if(!RP.dobleSugerido){
-    RP.dobleSugerido = true;
-    vs.forEach(function(v){
-      if(rpEsDeSegunda(v.nombre) && !rpEsInvierno(v.nombre) && RP.doble[v.nombre]===undefined){
-        var socio = rpSocioSugerido(v.nombre);
-        if(socio) RP.doble[v.nombre] = socio;
-      }
-    });
-  }
+  rpSugerirDoble();
   var h = '<div class="rp-has-grid">';
   vs.forEach(function(v){
     var val = (RP.has[v.nombre]!=null) ? RP.has[v.nombre] : '';
@@ -1129,18 +1604,20 @@ function rpRenderPlanteoInputs(){
 }
 function rpEditarDoble(nombre, socio){
   if(!RP.doble) RP.doble = {};
-  if(socio) RP.doble[nombre] = socio; else delete RP.doble[nombre];
-  rpRenderPlanteoResultado();
+  // «Lote propio» se guarda como '' para que la sugerencia automática no lo pise.
+  RP.doble[nombre] = socio || '';
+  // El óptimo depende del doble cultivo (lo de segunda no supera a su invierno).
+  rpRenderTodo();
 }
 
 function rpEditarHas(nombre, val){
   if(!RP.has) RP.has = {};
-  var t = String(val).trim().replace(',','.');
-  var n = (t==='') ? null : parseFloat(t);
+  var n = rpNumero(val);                 // «1.500» ha = 1500 (antes quedaba 1,5)
   RP.has[nombre] = (n!=null && isFinite(n) && n>=0) ? n : null;
   rpRenderPlanteoResultado();
   rpActualizarResultado();
   if(typeof rpRenderEnso==='function') rpRenderEnso();   // el stress test usa las hectáreas
+  rpRenderEsperado();                                       // la prima en dólares usa las hectáreas
 }
 
 function rpRenderPlanteoResultado(){
@@ -1227,7 +1704,7 @@ function rpRenderPlanteoResultado(){
    ============================================================ */
 
 function rpDatosParaGuardar(){
-  return {
+  var d = {
     version: 1,
     cultivos: RP.cultivos.slice(),
     filas: RP.filas.map(function(f){ return { camp:f.camp, v:f.v.slice() }; }),
@@ -1236,6 +1713,13 @@ function rpDatosParaGuardar(){
     costo: RP.costo || {},
     fut: RP.fut || {}
   };
+  // Campos nuevos: solo se guardan si tienen algo (un análisis viejo que no los
+  // usa se guarda igual que antes).
+  if(RP.zonal) d.zonal = RP.zonal;                                   // columnas que vienen del departamento
+  if(RP.aforo != null && RP.aforo !== RP_AFORO_DEFECTO) d.aforo = RP.aforo;
+  if(RP.nivelProt === 2) d.nivel_prot = 2;                           // 95%; el 68% es el defecto
+  if(RP.cerosOk && RP.cerosOk.length) d.ceros_ok = RP.cerosOk.slice(); // ceros confirmados como pérdida total
+  return d;
 }
 
 function rpRestaurarDatos(d){
@@ -1246,6 +1730,11 @@ function rpRestaurarDatos(d){
   RP.doble = d.doble || {};
   RP.costo = d.costo || {};
   RP.fut = d.fut || {};
+  RP.zonal = d.zonal || null;
+  RP.aforo = (typeof d.aforo === 'number' && d.aforo > 0) ? d.aforo : null;
+  RP.nivelProt = (d.nivel_prot === 2) ? 2 : 1;
+  RP.cerosOk = Array.isArray(d.ceros_ok) ? d.ceros_ok.slice() : [];
+  RP.dobleSugerido = false;   // un análisis cargado también recibe la sugerencia de doble cultivo
   // asegurar consistencia de anchos
   RP.filas.forEach(function(f){
     while(f.v.length < RP.cultivos.length) f.v.push(null);
@@ -1605,12 +2094,16 @@ var RP_ONI_PRONOSTICO = null;
 //   JFM  ene-feb-mar   floración de los cultivos de segunda
 // Medir el trigo con DJF es medirlo con el clima de un momento en que ya está
 // cosechado, y por eso su respuesta puede salir "no concluyente" aunque exista.
+// El nombre se lee sin tildes y con las abreviaturas de uso común: «Maíz
+// tardío» (el del propio datalist), «MAIZ TARD» y «Maiz tdo» son tardíos;
+// «SOJA 2°» es de segunda.
 function rpVentanaCultivo(nombre){
-  var n = String(nombre||'').toLowerCase();
-  if(n.indexOf('segunda')>=0 || n.indexOf('2da')>=0 || n.indexOf('tardi')>=0) return 'jfm';
+  var n = rpNorm(nombre);
+  if(rpEsDeSegunda(nombre) || /(^|[^a-z])(tard|tdo\b)/.test(n)) return 'jfm';
   if(n.indexOf('trigo')>=0 || n.indexOf('cebada')>=0 || n.indexOf('avena')>=0
-     || n.indexOf('centeno')>=0 || n.indexOf('colza')>=0 || n.indexOf('canola')>=0) return 'son';
-  if(n.indexOf('maíz')>=0 || n.indexOf('maiz')>=0)   return 'ndj';
+     || n.indexOf('centeno')>=0 || n.indexOf('colza')>=0 || n.indexOf('canola')>=0
+     || n.indexOf('carinata')>=0) return 'son';
+  if(n.indexOf('maiz')>=0)   return 'ndj';
   return 'djf';   // soja de primera, girasol, sorgo y cualquier otro
 }
 var RP_VENTANA_NOMBRE = { son:'set-nov', ndj:'nov-ene', djf:'dic-feb', jfm:'ene-mar' };
@@ -2192,9 +2685,275 @@ function rpRenderEnso(){
   cont.innerHTML = h;
 }
 
+/* ============================================================
+   RINDE ESPERADO Y RINDE A PROTEGER
+   ------------------------------------------------------------
+   Para cada cultivo:
+   1) Rinde esperado de la próxima campaña. Con 10 o más campañas se
+      ajusta una tendencia lineal por año de siembra, y se usa solo si
+      es clara (t ≥ 2) y positiva: es la mejora tecnológica, que está
+      bien documentada. Una baja «clara» en 10 a 15 campañas suele ser un
+      grupo de años malos (sequía, chicharrita), y proyectarla bajaría el
+      esperado sin fundamento: se muestra, pero no se aplica. Sin
+      tendencia, el esperado es la media.
+   2) Rango del rinde: esperado ± 1 desvío (68%: 2 de cada 3 campañas)
+      y ± 2 desvíos (95%: 19 de cada 20), con el desvío de los
+      residuos. Supone que la próxima campaña varía como la historia.
+   3) Rinde a proteger: el piso del rango elegido.
+        68% → esperado − 1 desvío;  95% → esperado − 2 desvíos.
+      El 95% protege MENOS: pone el piso más abajo y pagaría menos veces.
+      cobertura = rinde a proteger ÷ esperado.
+   4) Tasa pura: la pérdida esperada debajo de ese piso, en % del rinde
+      esperado, con las campañas históricas llevadas al nivel de la
+      próxima (esperado + residuo). Es lo que costaría la cobertura sin
+      recargos, gastos ni reaseguro: no es una prima comercial.
+   5) Banda: la tasa recalculada remuestreando las campañas (1.000
+      veces, con semilla fija para que el número no salte entre
+      repintados). Muestra cuánto se puede mover con esta historia.
+   Aforo: las columnas precargadas del departamento son promedios de
+   muchos campos y varían menos que un campo. Sus desvíos se multiplican
+   por RP_AFORO_DEFECTO (provisorio: sale de comparar las series de un
+   productor con las de sus departamentos; hay que calibrarlo con más
+   datos). El rinde esperado no se afora.
+   ============================================================ */
+var RP_AFORO_DEFECTO = 1.15;
+var RP_ESP_MIN = 5;        // campañas mínimas para el rinde esperado
+var RP_TEND_MIN = 10;      // campañas mínimas para estimar tendencia
+var RP_TEND_T = 2;         // t mínimo para aplicarla (solo tendencias positivas)
+
+// Campaña objetivo: la siguiente a la última cargada, y nunca antes de la
+// campaña en curso (arranca en julio).
+function rpCampaniaObjetivo(ultimoAnio){
+  var hoy = new Date();
+  var enCurso = hoy.getMonth() >= 6 ? hoy.getFullYear() : hoy.getFullYear() - 1;
+  return Math.max((ultimoAnio || 0) + 1, enCurso);
+}
+function rpCampTxt(anio){ return String(anio).slice(2) + '/' + String(anio + 1).slice(2); }
+function rpEsZonal(nombre){
+  return !!(RP.zonal && Array.isArray(RP.zonal.cultivos) && RP.zonal.cultivos.indexOf(nombre) >= 0);
+}
+function rpAforo(){ return (RP.aforo != null && RP.aforo > 0) ? RP.aforo : RP_AFORO_DEFECTO; }
+
+// Pares [año de siembra, rinde] de una columna.
+function rpParesAnio(ci){
+  var pares = [];
+  RP.filas.forEach(function(f){
+    var y = f.v[ci], a = rpAnioCamp(f.camp);
+    if(y != null && isFinite(y) && a != null) pares.push([a, y]);
+  });
+  return pares;
+}
+
+// Ajuste sobre unos pares: con tendencia (recta) o sin ella (media).
+function rpAjusteRinde(pares, conTend, anioObj){
+  var n = pares.length;
+  var ma = rpMedia(pares.map(function(p){ return p[0]; })), my = rpMedia(pares.map(function(p){ return p[1]; }));
+  if(!conTend){
+    var resid0 = pares.map(function(p){ return p[1] - my; });
+    return { esperado: my, resid: resid0, sigma: rpDesvio(pares.map(function(p){ return p[1]; })), b: 0 };
+  }
+  var sxx = 0, sxy = 0;
+  pares.forEach(function(p){ sxx += (p[0]-ma)*(p[0]-ma); sxy += (p[0]-ma)*(p[1]-my); });
+  var b = sxx > 0 ? sxy/sxx : 0, a0 = my - b*ma;
+  var resid = pares.map(function(p){ return p[1] - (a0 + b*p[0]); });
+  var ssr = resid.reduce(function(s, r){ return s + r*r; }, 0);
+  return { esperado: a0 + b*anioObj, resid: resid, sigma: n > 2 ? Math.sqrt(ssr/(n-2)) : NaN, b: b };
+}
+
+// Rinde esperado de una columna para la campaña objetivo.
+function rpRindeEsperado(ci, anioObj){
+  var pares = rpParesAnio(ci), n = pares.length;
+  if(n < RP_ESP_MIN) return { n: n };
+  // ¿Hay una tendencia clara?
+  var t = 0, pendiente = 0;
+  if(n >= RP_TEND_MIN){
+    var aj = rpAjusteRinde(pares, true, anioObj);
+    var ma = rpMedia(pares.map(function(p){ return p[0]; }));
+    var sxx = pares.reduce(function(s, p){ return s + (p[0]-ma)*(p[0]-ma); }, 0);
+    var se = (sxx > 0 && aj.sigma > 0) ? aj.sigma/Math.sqrt(sxx) : Infinity;
+    t = isFinite(se) ? aj.b/se : 0;
+    pendiente = aj.b;
+  }
+  var conTend = n >= RP_TEND_MIN && t >= RP_TEND_T;
+  var r = rpAjusteRinde(pares, conTend, anioObj);
+  r.n = n; r.t = t; r.conTend = conTend; r.pares = pares; r.anioObj = anioObj;
+  r.pendiente = pendiente;
+  r.bajando = n >= RP_TEND_MIN && t <= -RP_TEND_T;    // baja clara: se informa, no se proyecta
+  return r;
+}
+
+// Rinde a proteger, campañas debajo y tasa pura, con nivel z (1 o 2) y aforo f.
+function rpProteccion(esperado, resid, sigma, z, f){
+  var prot = Math.max(0, esperado - z*f*sigma);
+  var escen = resid.map(function(r){ return esperado + f*r; });   // campañas llevadas a la próxima
+  var perd = escen.map(function(y){ return Math.max(0, prot - y); });
+  return {
+    prot: prot,
+    cobertura: esperado > 0 ? prot/esperado : NaN,
+    debajo: escen.filter(function(y){ return y < prot; }).length,
+    tasa: esperado > 0 ? rpMedia(perd)/esperado : NaN
+  };
+}
+
+// Banda de la tasa pura remuestreando las campañas. Es la misma cuenta que
+// rpAjusteRinde + rpProteccion, escrita con lazos simples porque se repite
+// 1.000 veces por cultivo; y se guarda por columna, así que al tipear en la
+// grilla solo se recalcula la columna que cambió.
+function rpBandaTasa(e, z, f){
+  var clave = [z, f, e.conTend ? 1 : 0, e.anioObj, JSON.stringify(e.pares)].join('|');
+  var cache = RP._bandas || (RP._bandas = {});
+  if(Object.prototype.hasOwnProperty.call(cache, clave)) return cache[clave];
+  var B = 1000, sem = 7919 + e.n*31 + z, n = e.n, P = e.pares, anioObj = e.anioObj;
+  function azar(){ sem = (sem*16807) % 2147483647; return sem/2147483647; }
+  var as = new Array(n), ys = new Array(n), res = new Array(n), tasas = [];
+  for(var b=0; b<B; b++){
+    var sa = 0, sy = 0, k, i;
+    for(k=0; k<n; k++){ i = Math.floor(azar()*n); as[k] = P[i][0]; ys[k] = P[i][1]; sa += as[k]; sy += ys[k]; }
+    var ma = sa/n, my = sy/n, esp, sig, ss = 0, r;
+    if(e.conTend){
+      var sxx = 0, sxy = 0;
+      for(k=0; k<n; k++){ var da = as[k]-ma; sxx += da*da; sxy += da*(ys[k]-my); }
+      var b1 = sxx > 0 ? sxy/sxx : 0, a0 = my - b1*ma;
+      esp = a0 + b1*anioObj;
+      for(k=0; k<n; k++){ r = ys[k] - (a0 + b1*as[k]); res[k] = r; ss += r*r; }
+      sig = n > 2 ? Math.sqrt(ss/(n-2)) : NaN;
+    } else {
+      esp = my;
+      for(k=0; k<n; k++){ r = ys[k] - my; res[k] = r; ss += r*r; }
+      sig = n > 1 ? Math.sqrt(ss/(n-1)) : NaN;
+    }
+    if(!(esp > 0) || !isFinite(sig)) continue;
+    var prot = Math.max(0, esp - z*f*sig), perd = 0;
+    for(k=0; k<n; k++){ var y = esp + f*res[k]; if(y < prot) perd += prot - y; }
+    tasas.push(perd/n/esp);
+  }
+  var out = (tasas.length < B/2) ? null
+    : { d1: rpPercentil(tasas, 1/6), d2: rpPercentil(tasas, 5/6),
+        v1: rpPercentil(tasas, 0.025), v2: rpPercentil(tasas, 0.975) };
+  if(Object.keys(cache).length > 400) RP._bandas = cache = {};
+  cache[clave] = out;
+  return out;
+}
+
+function rpNivelProt(z){
+  RP.nivelProt = (z === 2) ? 2 : 1;
+  rpRenderEsperado();
+}
+function rpEditarAforo(val){
+  var n = rpNumero(val);
+  RP.aforo = (n != null && n >= 1 && n <= 3) ? n : null;
+  rpRenderEsperado();
+}
+
+function rpRenderEsperado(){
+  var cont = document.getElementById('rp_esperado');
+  if(!cont) return;
+  var ultimo = 0;
+  RP.filas.forEach(function(f){
+    var a = rpAnioCamp(f.camp);
+    if(a != null && f.v.some(function(x){ return x != null; })) ultimo = Math.max(ultimo, a);
+  });
+  var obj = rpCampaniaObjetivo(ultimo);
+  var z = RP.nivelProt === 2 ? 2 : 1;
+  var fAforo = rpAforo();
+
+  var filas = RP.cultivos.map(function(nom, ci){
+    var e = rpRindeEsperado(ci, obj);
+    e.nombre = nom; e.ci = ci; e.zonal = rpEsZonal(nom);
+    return e;
+  });
+  var con = filas.filter(function(e){ return e.n >= RP_ESP_MIN && e.esperado > 0 && isFinite(e.sigma); });
+  if(!con.length){
+    cont.innerHTML = '<div class="rp-sub">Rinde esperado y rinde a proteger</div>'
+      + '<div class="rp-vacio">Con 5 o más campañas por cultivo se calcula el rinde esperado de la próxima campaña y el rinde a proteger.</div>';
+    return;
+  }
+  var hayZonal = con.some(function(e){ return e.zonal; });
+
+  var h = '<div class="rp-sub">Rinde esperado y rinde a proteger · campaña ' + rpCampTxt(obj) + '</div>';
+  h += '<p class="rp-expl">Qué rinde esperar en la próxima campaña, entre qué valores suele quedar y qué rinde proteger. '
+    +  'El <b>rinde a proteger</b> es el piso del rango: con <b>68%</b>, la media menos un desvío; con <b>95%</b>, la media menos dos. '
+    +  '<b>El 95% protege menos y cuesta menos</b>: pone el piso más abajo y pagaría menos veces.</p>';
+  h += '<div class="rpe-controles"><span class="hm-vista">'
+    +  '<button type="button" class="' + (z===1 ? 'on' : '') + '" onclick="rpNivelProt(1)">Proteger con 68%</button>'
+    +  '<button type="button" class="' + (z===2 ? 'on' : '') + '" onclick="rpNivelProt(2)">Proteger con 95%</button>'
+    +  '</span>';
+  if(hayZonal){
+    h += '<label class="rpe-aforo">Aforo de las series del departamento'
+      +  '<input type="text" inputmode="decimal" value="' + rpFmt(fAforo, 2) + '" onchange="rpEditarAforo(this.value)" title="Entre 1 y 3. Multiplica la variabilidad de las columnas precargadas del departamento">'
+      +  '</label>';
+  }
+  h += '</div>';
+
+  h += '<div class="rp-tabla-wrap"><table class="rp-tabla rp-tabla-riesgo"><thead><tr>'
+    +  '<th>Cultivo</th>'
+    +  '<th>Rinde esperado<br><small>qq/ha · tendencia</small></th><th>Rango 68%<br><small>qq/ha</small></th><th>Rango 95%<br><small>qq/ha</small></th>'
+    +  '<th>Rinde a proteger<br><small>qq/ha (cobertura)</small></th><th>Campañas debajo</th>'
+    +  '<th>Tasa pura<br><small>% del valor esperado</small></th><th>Banda de la tasa<br><small>2 de cada 3 veces</small></th>'
+    +  '<th>Prima pura<br><small>USD</small></th>'
+    +  '</tr></thead><tbody>';
+  var faltaUsd = false;
+  filas.forEach(function(e){
+    if(!(e.n >= RP_ESP_MIN && e.esperado > 0 && isFinite(e.sigma))){
+      h += '<tr class="rp-sin"><td class="rp-nom">' + rpEsc(e.nombre) + '</td>'
+        +  '<td colspan="8" class="rp-sin-txt">Necesita al menos ' + RP_ESP_MIN + ' campañas con dato (tiene ' + e.n + ')</td></tr>';
+      return;
+    }
+    var f = e.zonal ? fAforo : 1;
+    var s = f*e.sigma;
+    var p = rpProteccion(e.esperado, e.resid, e.sigma, z, f);
+    var banda = rpBandaTasa(e, z, f);
+    var ha = (RP.has || {})[e.nombre];
+    var precio = null;
+    if(ha > 0){ var d = rpPrecioCultivo(e.nombre, e.ci); precio = d && d.precioFut; }
+    var usd = (ha > 0 && precio > 0 && isFinite(p.tasa)) ? ha * p.tasa*e.esperado/10 * precio : null;
+    if(ha > 0 && usd == null) faltaUsd = true;
+    var tend = e.conTend
+      ? '<small>tendencia +' + rpFmt(e.b, 2) + '/año</small>'
+      : e.bajando
+        ? '<small title="Los rindes vienen bajando, pero no se proyecta la baja: se usa la media">baja ' + rpFmt(e.pendiente, 2) + '/año, no se usa</small>'
+        : '<small title="' + (e.n < RP_TEND_MIN ? 'Con menos de ' + RP_TEND_MIN + ' campañas no se estima tendencia' : 'La pendiente no es clara: se usa la media') + '">sin tendencia</small>';
+    h += '<tr>'
+      + '<td class="rp-nom">' + rpEsc(e.nombre) + (e.zonal ? ' <span class="rpe-tag" title="Promedio del departamento, aforado ×' + rpFmt(f,2) + '">depto</span>' : '') + '</td>'
+      + '<td><b>' + rpFmt(e.esperado, 1) + '</b>' + tend + '</td>'
+      + '<td>' + rpFmt(Math.max(0, e.esperado - s), 1) + '–' + rpFmt(e.esperado + s, 1) + '</td>'
+      + '<td>' + rpFmt(Math.max(0, e.esperado - 2*s), 1) + '–' + rpFmt(e.esperado + 2*s, 1) + '</td>'
+      + '<td>' + rpFmt(p.prot, 1) + ' <small>(' + rpFmt(p.cobertura*100, 0) + '%)</small></td>'
+      + '<td>' + p.debajo + ' de ' + e.n + '</td>'
+      + '<td>' + rpFmt(p.tasa*100, 1) + '%</td>'
+      + '<td>' + (banda ? rpFmt(banda.d1*100, 1) + '–' + rpFmt(banda.d2*100, 1) + '%'
+                 + '<small>19 de 20: ' + rpFmt(banda.v1*100, 1) + '–' + rpFmt(banda.v2*100, 1) + '%</small>' : '—') + '</td>'
+      + '<td>' + (usd != null ? rpFmt(usd, 0) : '—') + '</td>'
+      + '</tr>';
+  });
+  h += '</tbody></table></div>';
+
+  var avisos = [];
+  if(faltaUsd) avisos.push('Para ver la prima en dólares de un cultivo con hectáreas, elegí su futuro en «Costos y precio necesario».');
+  if(con.some(function(e){ return e.n < 10; })){
+    avisos.push('Con menos de 10 campañas la tasa y su banda son muy inestables: tomalas como orden de magnitud.');
+  }
+  if(avisos.length) h += '<div class="rp-avisos">' + avisos.map(function(a){ return '<div class="rp-aviso">⚠ ' + a + '</div>'; }).join('') + '</div>';
+
+  h += '<div class="rp-glosario"><b>Cómo leerlo.</b> '
+    +  '<b>Rinde esperado</b>: la media, o la tendencia si con 10 o más campañas es clara y positiva (una baja se muestra pero no se proyecta). '
+    +  '<b>Rango</b>: entre qué valores quedaría el rinde 2 de cada 3 campañas (68%) o 19 de cada 20 (95%), si la próxima varía como la historia. '
+    +  '<b>Cobertura</b>: el rinde a proteger como % del esperado; cambia por cultivo porque cada uno varía distinto. '
+    +  '<b>Campañas debajo</b>: cuántas de las cargadas, llevadas al nivel de la próxima, habrían quedado por debajo del piso. '
+    +  '<b>Tasa pura</b>: la pérdida esperada debajo del piso, en % del valor esperado. Es lo que costaría la cobertura <b>sin recargos, gastos ni reaseguro</b>: no es una prima comercial. '
+    +  '<b>Banda</b>: cuánto se mueve la tasa con otras combinaciones de las mismas campañas. '
+    +  (hayZonal ? '<b>Aforo</b>: las columnas marcadas «depto» son promedios del departamento; un campo varía más, así que su variabilidad se multiplica por el factor (×' + rpFmt(RP_AFORO_DEFECTO, 2) + ' por defecto, provisorio). ' : '')
+    +  'Es una simulación informativa, no una recomendación ni una cotización.'
+    +  '</div>';
+  cont.innerHTML = h;
+}
+
 function rpRenderTodo(){
+  rpRenderCeros();
   rpRenderRiesgo();
+  rpRenderEsperado();
   rpRenderCorrelaciones();
+  rpSugerirDoble();     // antes del óptimo: el doble cultivo lo restringe
   rpRenderOptimo();
   rpRenderPlanteoInputs();
   rpRenderPlanteoResultado();
@@ -2222,8 +2981,7 @@ function rpProductoFuturo(nombreCultivo){
 
 function rpEditarCosto(nombre, val){
   if(!RP.costo) RP.costo = {};
-  var t = String(val).trim().replace(',','.');
-  var n = (t==='') ? null : parseFloat(t);
+  var n = rpNumero(val);                 // «1.080» USD/ha = 1080 (antes quedaba 1,08)
   RP.costo[nombre] = (n!=null && isFinite(n) && n>=0) ? n : null;
   rpActualizarSalidaCosto(nombre);   // no reconstruye los inputs → no se pierde el foco
   rpActualizarResultado();
@@ -2233,6 +2991,7 @@ function rpEditarFuturo(nombre, vto){
   if(vto) RP.fut[nombre] = vto; else delete RP.fut[nombre];
   rpActualizarSalidaCosto(nombre);
   rpActualizarResultado();
+  rpRenderEsperado();                                       // la prima en dólares usa el futuro
 }
 
 // Datos del cuadro de precios para un cultivo.
