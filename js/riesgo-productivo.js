@@ -781,7 +781,7 @@ var RP = {
   localNombre: '',
   zonal: null,        // {prov, pid, did, depto, cultivos[]}: columnas precargadas del departamento
   aforo: null,        // factor de aforo elegido; null = RP_AFORO_DEFECTO
-  nivelProt: 1,       // rinde a proteger: 1 = media − 1 desvío (68%), 2 = media − 2 desvíos (95%)
+  nivelProt: 1,       // rinde a proteger: 1 = «Protege +», media − 1 desvío (68%); 2 = «Protege −», media − 2 desvíos (95%)
   cerosOk: []         // ceros confirmados como pérdida total: 'cultivo|campaña'
 };
 
@@ -1169,6 +1169,237 @@ function rpConfirmarCero(fi, ci){
 }
 
 /* ============================================================
+   RINDES POR CAMPAÑA — gráfico de puntos (campaña × qq/ha)
+   ------------------------------------------------------------
+   Todos los cultivos juntos, cada uno con su color en orden fijo
+   por columna (paleta categórica validada contra el fondo de la
+   tarjeta, #1a3349). En un gráfico de puntos cualquier par de
+   colores puede quedar junto, y con daltonismo más de tres colores
+   no alcanzan: por eso cada columna lleva además una forma, elegida
+   para que no compartan forma los pares que se confunden (medidos
+   con el validador de paleta): azul–violeta; naranja con amarillo,
+   magenta, verde y rojo; aqua con magenta, verde y rojo; amarillo
+   con verde y rojo; magenta–rojo y verde–rojo. De la novena columna
+   en adelante los colores se repiten con la marca hueca.
+   La leyenda prende y apaga cultivos (no se guarda); al pasar el
+   mouse se resalta un cultivo y se unen sus puntos, cortando la
+   línea donde falta una campaña. Los puntos se corren apenas a los
+   costados dentro de su campaña para que no se tapen.
+   ============================================================ */
+var RP_SERIE_COLOR = ['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef','#eb6263'];
+var RP_SERIE_FORMA = ['circulo','cuadrado','cuadrado','rombo','triangulo','triangulo','cuadrado','circulo'];
+var RP_FONDO = '#1a3349';      // superficie de la tarjeta: anillo de los puntos y relleno de las marcas huecas
+
+function rpSerieEstilo(ci){
+  return { color: RP_SERIE_COLOR[ci % 8], forma: RP_SERIE_FORMA[ci % 8], hueca: Math.floor(ci / 8) % 2 === 1 };
+}
+
+// Una marca: círculo, cuadrado, rombo o triángulo, de área parecida.
+function rpMarca(est, x, y, r, conAnillo){
+  function n(v){ return v.toFixed(1); }
+  var a = est.hueca
+    ? ' fill="' + RP_FONDO + '" stroke="' + est.color + '" stroke-width="2"'
+    : ' fill="' + est.color + '"' + (conAnillo ? ' stroke="' + RP_FONDO + '" stroke-width="3.5" paint-order="stroke"' : '');
+  if(est.forma === 'cuadrado'){
+    var s = 1.77 * r;
+    return '<rect x="' + n(x - s/2) + '" y="' + n(y - s/2) + '" width="' + n(s) + '" height="' + n(s) + '" rx="1"' + a + '/>';
+  }
+  if(est.forma === 'rombo'){
+    var d = 1.3 * r;
+    return '<path d="M' + n(x) + ',' + n(y - d) + 'L' + n(x + d) + ',' + n(y) + 'L' + n(x) + ',' + n(y + d) + 'L' + n(x - d) + ',' + n(y) + 'Z"' + a + '/>';
+  }
+  if(est.forma === 'triangulo'){
+    var l = 2.69 * r, h = 0.866 * l;
+    return '<path d="M' + n(x) + ',' + n(y - 2*h/3) + 'L' + n(x + l/2) + ',' + n(y + h/3) + 'L' + n(x - l/2) + ',' + n(y + h/3) + 'Z"' + a + '/>';
+  }
+  return '<circle cx="' + n(x) + '" cy="' + n(y) + '" r="' + n(r) + '"' + a + '/>';
+}
+function rpMuestra(ci){
+  return '<svg class="rp-muestra" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">'
+    + rpMarca(rpSerieEstilo(ci), 7, 7, 4.2, false) + '</svg>';
+}
+
+// Escala «redonda» para el eje: paso de 1, 2, 2,5 o 5 por potencia de 10.
+function rpEscalaNice(max){
+  if(!(max > 0)) return { max: 10, paso: 2 };
+  var bruto = max / 5, pot = Math.pow(10, Math.floor(Math.log(bruto) / Math.LN10)), r = bruto / pot;
+  var paso = (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * pot;
+  return { max: Math.ceil(max / paso - 1e-9) * paso, paso: paso };
+}
+
+function rpRenderHistorico(){
+  var cont = document.getElementById('rp_hist');
+  if(!cont) return;
+  var ocultas = RP._histOcultas || (RP._histOcultas = {});
+  var pts = [], sinCamp = 0, aMin = Infinity, aMax = -Infinity, vMax = 0, vMin = 0;
+  RP.filas.forEach(function(f, fi){
+    var a = rpAnioCamp(f.camp);
+    f.v.forEach(function(v, ci){
+      if(ci >= RP.cultivos.length || v == null || !isFinite(v)) return;
+      if(a == null){ sinCamp++; return; }
+      pts.push({ fi: fi, ci: ci, a: a, v: v });
+      if(a < aMin) aMin = a;
+      if(a > aMax) aMax = a;
+      if(v > vMax) vMax = v;
+      if(v < vMin) vMin = v;
+    });
+  });
+  var h = '<div class="rp-sub">Rindes por campaña (qq/ha)</div>';
+  if(!pts.length){
+    RP._hist = null;
+    cont.innerHTML = h + '<div class="rp-vacio">Cuando cargues rindes en la grilla, acá vas a ver cada campaña como un punto.</div>'
+      + (sinCamp ? '<p class="rp-hint">Hay rindes cargados, pero su campaña no tiene el formato 23/24.</p>' : '');
+    return;
+  }
+
+  var W = 1000, H = 300, mL = 46, mR = 14, mT = 14, mB = 34;
+  var nA = aMax - aMin + 1, banda = (W - mL - mR) / nA;
+  var esc = rpEscalaNice(vMax * 1.04);
+  var y0 = vMin < 0 ? -Math.ceil(-vMin / esc.paso) * esc.paso : 0;
+  function X(a){ return mL + (a - aMin + 0.5) * banda; }
+  function Y(v){ return H - mB - (v - y0) / (esc.max - y0) * (H - mT - mB); }
+  var m = RP.cultivos.length, corr = Math.min(7, banda * 0.6 / Math.max(1, m));
+  function DX(ci){ return (ci - (m - 1) / 2) * corr; }
+
+  var s = '', t, a;
+  for(t = y0; t <= esc.max + 1e-9; t += esc.paso){
+    var yy = Y(t).toFixed(1);
+    s += '<line x1="' + mL + '" x2="' + (W - mR) + '" y1="' + yy + '" y2="' + yy + '" class="' + (Math.abs(t) < 1e-9 ? 'rp-g-eje' : 'rp-g-grid') + '"/>'
+      +  '<text x="' + (mL - 8) + '" y="' + (Y(t) + 3.5).toFixed(1) + '" class="rp-g-tick" text-anchor="end">' + rpFmt(t, esc.paso % 1 ? 1 : 0) + '</text>';
+  }
+  var cada = [1, 2, 5, 10].filter(function(c){ return banda * c >= 46; })[0] || 10;
+  for(a = aMin; a <= aMax; a++){
+    var xx = X(a).toFixed(1);
+    s += '<line x1="' + xx + '" x2="' + xx + '" y1="' + (H - mB) + '" y2="' + (H - mB + 4) + '" class="rp-g-eje"/>';
+    if(a % cada === 0 || nA === 1) s += '<text x="' + xx + '" y="' + (H - mB + 17) + '" class="rp-g-tick" text-anchor="middle">' + rpCampTxt(a) + '</text>';
+  }
+
+  var porSerie = {};
+  pts.forEach(function(p){ (porSerie[p.ci] = porSerie[p.ci] || []).push(p); });
+  var visibles = [], nSeries = 0;
+  RP.cultivos.forEach(function(nom, ci){
+    var ps = porSerie[ci];
+    if(!ps) return;
+    nSeries++;
+    if(ocultas[nom]) return;
+    var est = rpSerieEstilo(ci), lin = '', prev = null;
+    ps.sort(function(p, q){ return p.a - q.a; });
+    ps.forEach(function(p){
+      p.x = X(p.a) + DX(ci); p.y = Y(p.v);
+      lin += (prev != null && p.a - prev <= 1 ? 'L' : 'M') + p.x.toFixed(1) + ',' + p.y.toFixed(1);
+      prev = p.a;
+    });
+    s += '<g class="rp-hist-s" data-ci="' + ci + '">'
+      +  '<path class="rp-hist-lin" d="' + lin + '" fill="none" stroke="' + est.color + '" stroke-width="1.5" stroke-opacity=".65" stroke-linejoin="round"/>';
+    ps.forEach(function(p){ s += rpMarca(est, p.x, p.y, 4.5, true); visibles.push(p); });
+    s += '</g>';
+  });
+
+  var ley = '<div class="rp-hist-ley" role="group" aria-label="Cultivos del gráfico">';
+  RP.cultivos.forEach(function(nom, ci){
+    if(!porSerie[ci]) return;
+    var off = !!ocultas[nom];
+    ley += '<button type="button" class="rp-hist-item' + (off ? ' off' : '') + '" data-ci="' + ci + '" aria-pressed="' + (!off) + '"'
+      +  ' onclick="rpHistAlternar(' + ci + ')" onmouseenter="rpHistFoco(' + ci + ')" onmouseleave="rpHistFoco(null)"'
+      +  ' onfocus="rpHistFoco(' + ci + ')" onblur="rpHistFoco(null)" title="' + (off ? 'Mostrar' : 'Ocultar') + ' en el gráfico">'
+      +  rpMuestra(ci) + '<span>' + rpEsc(nom || 'Sin nombre') + (rpEsZonal(nom) ? ' · depto' : '') + '</span></button>';
+  });
+  ley += '</div>';
+
+  var desc = 'Rindes de ' + nSeries + (nSeries === 1 ? ' cultivo' : ' cultivos') + ' entre ' + rpCampTxt(aMin) + ' y ' + rpCampTxt(aMax);
+  h += ley
+    +  '<div class="rp-graf-caja"><div class="rp-graf-scroll" onmousemove="rpHistMover(event)" onmouseleave="rpHistSalir()">'
+    +  '<svg class="rp-hist-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + rpEsc(desc) + '">'
+    +  s + '<g class="rp-hist-hover"></g></svg></div><div class="rp-tip" style="display:none"></div></div>'
+    +  '<p class="rp-hint">Cada punto es el rinde de un cultivo en una campaña; los valores están en la grilla de arriba. '
+    +  'Tocá un cultivo en la leyenda para ocultarlo o mostrarlo; al pasar el mouse, se resalta y se unen sus puntos.'
+    +  (sinCamp ? ' ' + sinCamp + (sinCamp === 1 ? ' rinde no aparece porque su campaña' : ' rindes no aparecen porque su campaña') + ' no tiene el formato 23/24.' : '')
+    +  '</p>';
+  cont.innerHTML = h;
+  RP._hist = { W: W, pts: visibles };
+}
+
+function rpHistAlternar(ci){
+  var nom = RP.cultivos[ci];
+  if(nom == null) return;
+  var oc = RP._histOcultas || (RP._histOcultas = {});
+  if(oc[nom]) delete oc[nom]; else oc[nom] = true;
+  rpRenderHistorico();
+  var b = document.querySelector('#rp_hist .rp-hist-item[data-ci="' + ci + '"]');
+  if(b) b.focus();
+}
+
+// Resalta un cultivo (los demás quedan tenues) y une sus puntos; null lo apaga.
+function rpHistFoco(ci){
+  var svg = document.querySelector('#rp_hist .rp-hist-svg');
+  if(!svg) return;
+  var gs = svg.querySelectorAll('.rp-hist-s'), hay = false;
+  for(var i = 0; i < gs.length; i++){
+    var on = ci != null && gs[i].getAttribute('data-ci') === String(ci);
+    gs[i].classList.toggle('on', on);
+    if(on) hay = true;
+  }
+  svg.classList.toggle('rp-foco', hay);
+}
+
+// Tooltip: busca el punto más cercano al puntero (hasta 16 px de pantalla).
+function rpHistMover(ev){
+  var D = RP._hist;
+  if(!D || !D.pts.length) return;
+  var svg = ev.currentTarget.querySelector('svg'), caja = ev.currentTarget.parentNode;
+  var r = svg.getBoundingClientRect();
+  if(!r.width) return;
+  var k = D.W / r.width, x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k;
+  var mejor = null, dMin = 16 * k;
+  D.pts.forEach(function(p){
+    var d = Math.sqrt((p.x - x)*(p.x - x) + (p.y - y)*(p.y - y));
+    if(d < dMin){ dMin = d; mejor = p; }
+  });
+  if(!mejor){ rpHistSalir(); return; }
+  svg.querySelector('.rp-hist-hover').innerHTML = '<circle cx="' + mejor.x.toFixed(1) + '" cy="' + mejor.y.toFixed(1)
+    + '" r="9.5" fill="none" stroke="#dce8f5" stroke-width="1.5"/>';
+  rpHistFoco(mejor.ci);
+  var tip = caja.querySelector('.rp-tip');
+  tip.textContent = '';
+  var b = document.createElement('b');
+  b.textContent = rpFmt(mejor.v, 1) + ' qq/ha';
+  tip.appendChild(b);
+  var fila = document.createElement('div');
+  fila.className = 'rp-tip-fila';
+  fila.innerHTML = rpMuestra(mejor.ci);
+  var txt = document.createElement('span');
+  var camp = RP.filas[mejor.fi] ? RP.filas[mejor.fi].camp : rpCampTxt(mejor.a);
+  txt.textContent = (RP.cultivos[mejor.ci] || 'Sin nombre') + ' · ' + camp;
+  fila.appendChild(txt);
+  tip.appendChild(fila);
+  rpTipUbicar(tip, caja, ev);
+}
+function rpHistSalir(){
+  var cont = document.getElementById('rp_hist');
+  if(!cont) return;
+  var capa = cont.querySelector('.rp-hist-hover');
+  if(capa) capa.innerHTML = '';
+  rpTipOcultar(cont.querySelector('.rp-graf-caja'));
+  rpHistFoco(null);
+}
+
+// Ubica el tooltip junto al puntero sin salirse de su caja.
+function rpTipUbicar(tip, caja, ev){
+  tip.style.display = 'block';
+  var c = caja.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  var x = ev.clientX - c.left + 14, y = ev.clientY - c.top - h - 10;
+  if(x + w > c.width - 4) x = ev.clientX - c.left - w - 14;
+  if(x < 4) x = 4;
+  if(y < 4) y = ev.clientY - c.top + 18;
+  tip.style.left = Math.round(x) + 'px';
+  tip.style.top = Math.round(y) + 'px';
+}
+function rpTipOcultar(caja){
+  var t = caja && caja.querySelector('.rp-tip');
+  if(t) t.style.display = 'none';
+}
+
+/* ============================================================
    PASO 2 — Tabla de riesgo individual por cultivo
    ============================================================ */
 
@@ -1271,9 +1502,13 @@ function rpInitSiHaceFalta(){
 function abrirRiesgoProductivo(){
   var cont = document.getElementById('rp-contenido');
   if(!cont) return;
+  // Del tamaño del Panel BCRA (botón MACRO): hasta 1240 × 900, sin pasarse
+  // del 96% del ancho ni del 92% del alto de la pantalla.
   FloatWin.abrir('riesgo-productivo', {
     titulo: 'Análisis estadístico de riesgo productivo',
-    contenidoEl: cont, ancho: 900, alto: 640
+    contenidoEl: cont,
+    ancho: Math.min(1240, Math.round(window.innerWidth * 0.96)),
+    alto: Math.min(900, Math.round(window.innerHeight * 0.92))
   });
   rpInitSiHaceFalta();
 }
@@ -1735,6 +1970,7 @@ function rpRestaurarDatos(d){
   RP.nivelProt = (d.nivel_prot === 2) ? 2 : 1;
   RP.cerosOk = Array.isArray(d.ceros_ok) ? d.ceros_ok.slice() : [];
   RP.dobleSugerido = false;   // un análisis cargado también recibe la sugerencia de doble cultivo
+  RP._histOcultas = {};       // el gráfico de rindes arranca con todos los cultivos a la vista
   // asegurar consistencia de anchos
   RP.filas.forEach(function(f){
     while(f.v.length < RP.cultivos.length) f.v.push(null);
@@ -2699,9 +2935,12 @@ function rpRenderEnso(){
    2) Rango del rinde: esperado ± 1 desvío (68%: 2 de cada 3 campañas)
       y ± 2 desvíos (95%: 19 de cada 20), con el desvío de los
       residuos. Supone que la próxima campaña varía como la historia.
-   3) Rinde a proteger: el piso del rango elegido.
-        68% → esperado − 1 desvío;  95% → esperado − 2 desvíos.
-      El 95% protege MENOS: pone el piso más abajo y pagaría menos veces.
+   3) Rinde a proteger: el piso del rango elegido. En pantalla los
+      botones dicen «Protege +» y «Protege −» (antes «68%» y «95%»,
+      que se leían al revés: el 95% parecía proteger más).
+        Protege + → esperado − 1 desvío (68%);
+        Protege − → esperado − 2 desvíos (95%).
+      Protege − protege MENOS: pone el piso más abajo y pagaría menos veces.
       cobertura = rinde a proteger ÷ esperado.
    4) Tasa pura: la pérdida esperada debajo de ese piso, en % del rinde
       esperado, con las campañas históricas llevadas al nivel de la
@@ -2864,6 +3103,7 @@ function rpRenderEsperado(){
   });
   var con = filas.filter(function(e){ return e.n >= RP_ESP_MIN && e.esperado > 0 && isFinite(e.sigma); });
   if(!con.length){
+    RP._gauss = null;
     cont.innerHTML = '<div class="rp-sub">Rinde esperado y rinde a proteger</div>'
       + '<div class="rp-vacio">Con 5 o más campañas por cultivo se calcula el rinde esperado de la próxima campaña y el rinde a proteger.</div>';
     return;
@@ -2872,11 +3112,13 @@ function rpRenderEsperado(){
 
   var h = '<div class="rp-sub">Rinde esperado y rinde a proteger · campaña ' + rpCampTxt(obj) + '</div>';
   h += '<p class="rp-expl">Qué rinde esperar en la próxima campaña, entre qué valores suele quedar y qué rinde proteger. '
-    +  'El <b>rinde a proteger</b> es el piso del rango: con <b>68%</b>, la media menos un desvío; con <b>95%</b>, la media menos dos. '
-    +  '<b>El 95% protege menos y cuesta menos</b>: pone el piso más abajo y pagaría menos veces.</p>';
-  h += '<div class="rpe-controles"><span class="hm-vista">'
-    +  '<button type="button" class="' + (z===1 ? 'on' : '') + '" onclick="rpNivelProt(1)">Proteger con 68%</button>'
-    +  '<button type="button" class="' + (z===2 ? 'on' : '') + '" onclick="rpNivelProt(2)">Proteger con 95%</button>'
+    +  'El <b>rinde a proteger</b> es el piso: con <b>Protege +</b>, la media menos un desvío (el piso del rango del 68%); con <b>Protege −</b>, la media menos dos (el del 95%). '
+    +  '<b>Protege − cubre menos y cuesta menos</b>: pone el piso más abajo y pagaría menos veces.</p>';
+  h += '<div class="rpe-controles"><span class="hm-vista" role="group" aria-label="Nivel de protección">'
+    +  '<button type="button" class="' + (z===1 ? 'on' : '') + '" aria-pressed="' + (z===1) + '" onclick="rpNivelProt(1)"'
+    +  ' title="Rinde a proteger = la media menos un desvío: cubre más campañas y cuesta más">Protege +</button>'
+    +  '<button type="button" class="' + (z===2 ? 'on' : '') + '" aria-pressed="' + (z===2) + '" onclick="rpNivelProt(2)"'
+    +  ' title="Rinde a proteger = la media menos dos desvíos: cubre solo las campañas muy malas y cuesta menos">Protege −</button>'
     +  '</span>';
   if(hayZonal){
     h += '<label class="rpe-aforo">Aforo de las series del departamento'
@@ -2892,7 +3134,7 @@ function rpRenderEsperado(){
     +  '<th>Tasa pura<br><small>% del valor esperado</small></th><th>Banda de la tasa<br><small>2 de cada 3 veces</small></th>'
     +  '<th>Prima pura<br><small>USD</small></th>'
     +  '</tr></thead><tbody>';
-  var faltaUsd = false;
+  var faltaUsd = false, gauss = [];
   filas.forEach(function(e){
     if(!(e.n >= RP_ESP_MIN && e.esperado > 0 && isFinite(e.sigma))){
       h += '<tr class="rp-sin"><td class="rp-nom">' + rpEsc(e.nombre) + '</td>'
@@ -2925,8 +3167,19 @@ function rpRenderEsperado(){
                  + '<small>19 de 20: ' + rpFmt(banda.v1*100, 1) + '–' + rpFmt(banda.v2*100, 1) + '%</small>' : '—') + '</td>'
       + '<td>' + (usd != null ? rpFmt(usd, 0) : '—') + '</td>'
       + '</tr>';
+    gauss.push({
+      nombre: e.nombre, zonal: e.zonal, esperado: e.esperado, s: s, prot: p.prot, cobertura: p.cobertura,
+      tend: e.conTend ? 'tendencia +' + rpFmt(e.b, 2) + '/año' : (e.bajando ? 'baja, no se usa' : 'sin tendencia')
+    });
   });
   h += '</tbody></table></div>';
+
+  h += '<p class="rp-expl rpe-gauss-txt"><b>La campana</b> muestra cómo se repartiría el rinde de la próxima campaña si varía como la historia, con una variación normal. '
+    +  'Es la misma para todos los cultivos: debajo de cada línea están sus qq/ha. '
+    +  'Lo sombreado queda por debajo del rinde a proteger: con Protege +, el 16% de las campañas (1 de cada 6); con Protege −, el 2,3% (1 de cada 44). '
+    +  'Lo que pasó en tu historia está en «Campañas debajo». Pasá el mouse por la campana para ver el rinde de cada cultivo en cada punto.</p>';
+  h += '<div class="rp-graf-caja"><div class="rp-graf-scroll" onmousemove="rpGaussMover(event)" onmouseleave="rpGaussSalir()">'
+    +  rpGaussSvg(gauss, z) + '</div><div class="rp-tip" style="display:none"></div></div>';
 
   var avisos = [];
   if(faltaUsd) avisos.push('Para ver la prima en dólares de un cultivo con hectáreas, elegí su futuro en «Costos y precio necesario».');
@@ -2948,8 +3201,135 @@ function rpRenderEsperado(){
   cont.innerHTML = h;
 }
 
+/* ---------- Campana del rinde a proteger ----------
+   Una sola normal para todos los cultivos, en desvíos respecto del
+   rinde esperado; debajo, alineados con cada línea, los qq/ha de cada
+   cultivo (rinde a proteger con su cobertura, y rinde esperado con su
+   tendencia). La línea dorada es el nivel elegido y la punteada el
+   otro. Lo sombreado es la parte de la campana debajo del rinde a
+   proteger: 15,9% con Protege + y 2,3% con Protege −. Es la
+   referencia normal, no lo observado (eso es «Campañas debajo»).
+   Al pasar el mouse, una línea vertical da el rinde de cada cultivo
+   en ese punto (esperado + k desvíos, con el aforo de la tabla) y qué
+   parte de las campañas quedaría por debajo. */
+var RP_GAUSS = { W: 960, L: 36, R: 36, K: 3.6, top: 46, alto: 176 };
+
+function rpPdfNormal(k){ return Math.exp(-k*k/2) / Math.sqrt(2*Math.PI); }
+// Acumulada de la normal estándar (Abramowitz y Stegun 7.1.26; error < 1,5e-7).
+function rpCdfNormal(k){
+  var t = 1 / (1 + 0.3275911 * Math.abs(k) / Math.SQRT2);
+  var e = 1 - ((((1.061405429*t - 1.453152027)*t + 1.421413741)*t - 0.284496736)*t + 0.254829592)*t*Math.exp(-k*k/2);
+  return k >= 0 ? (1 + e)/2 : (1 - e)/2;
+}
+
+function rpGaussSvg(filas, z){
+  var C = RP_GAUSS, kx = (C.W - C.L - C.R) / (2*C.K), eje = C.top + C.alto, pmax = rpPdfNormal(0);
+  function X(k){ return C.L + (k + C.K) * kx; }
+  function Y(k){ return eje - rpPdfNormal(k) / pmax * C.alto; }
+  function n(v){ return v.toFixed(1); }
+  var otro = z === 1 ? 2 : 1;
+  var xp = X(-z), xe = X(0), xo = X(-otro), xc = X(0.8);
+  var hy = eje + 56, fy = eje + 96, paso = 38, H = fy + filas.length * paso - 10;
+  var curva = '', cola = 'M' + n(X(-C.K)) + ',' + eje, k;
+  for(k = -C.K; k <= C.K + 1e-9; k += 0.05) curva += (curva ? 'L' : 'M') + n(X(k)) + ',' + n(Y(k));
+  for(k = -C.K; k < -z - 1e-9; k += 0.05) cola += 'L' + n(X(k)) + ',' + n(Y(k));
+  cola += 'L' + n(xp) + ',' + n(Y(-z)) + 'L' + n(xp) + ',' + eje + 'Z';
+
+  var s = '';
+  // Guías que bajan de las líneas a sus columnas.
+  s += '<line x1="' + n(xp) + '" x2="' + n(xp) + '" y1="' + eje + '" y2="' + (hy - 15) + '" class="rp-gauss-guia rp-gauss-guia-p"/>'
+    +  '<line x1="' + n(xe) + '" x2="' + n(xe) + '" y1="' + eje + '" y2="' + (hy - 15) + '" class="rp-gauss-guia"/>';
+  // Lo que queda debajo del rinde a proteger, la curva y el eje en desvíos.
+  s += '<path d="' + cola + '" class="rp-gauss-cola"/>'
+    +  '<path d="' + curva + '" class="rp-gauss-curva"/>'
+    +  '<line x1="' + C.L + '" x2="' + (C.W - C.R) + '" y1="' + eje + '" y2="' + eje + '" class="rp-g-eje"/>';
+  for(k = -3; k <= 3; k++){
+    s += '<line x1="' + n(X(k)) + '" x2="' + n(X(k)) + '" y1="' + eje + '" y2="' + (eje + 4) + '" class="rp-g-eje"/>'
+      +  '<text x="' + n(X(k)) + '" y="' + (eje + 16) + '" class="rp-g-tick" text-anchor="middle">' + (k > 0 ? '+' + k : k < 0 ? '−' + (-k) : '0') + '</text>';
+  }
+  s += '<text x="' + (C.W - C.R) + '" y="' + (eje + 32) + '" class="rp-g-tick" text-anchor="end">desvíos respecto del rinde esperado</text>';
+  // El otro nivel (referencia punteada), el esperado y el rinde a proteger elegido.
+  s += '<line x1="' + n(xo) + '" x2="' + n(xo) + '" y1="' + (C.top + 6) + '" y2="' + eje + '" class="rp-gauss-ref"/>'
+    +  '<text x="' + n(xo) + '" y="' + C.top + '" class="rp-gauss-lbl-s" text-anchor="middle">' + (otro === 1 ? 'Protege +' : 'Protege −') + '</text>';
+  s += '<line x1="' + n(xe) + '" x2="' + n(xe) + '" y1="' + (C.top - 14) + '" y2="' + eje + '" class="rp-gauss-esp"/>'
+    +  '<text x="' + n(xe) + '" y="' + (C.top - 21) + '" class="rp-gauss-lbl" text-anchor="middle">Rinde esperado</text>';
+  s += '<line x1="' + n(xp) + '" x2="' + n(xp) + '" y1="' + (C.top - 14) + '" y2="' + eje + '" class="rp-gauss-prot"/>'
+    +  '<text x="' + n(xp) + '" y="' + (C.top - 21) + '" class="rp-gauss-lbl" text-anchor="middle">Rinde a proteger</text>';
+  if(z === 1){
+    s += '<text x="' + n(xp - 8) + '" y="' + (eje - 10) + '" class="rp-gauss-lbl-a" text-anchor="end">Cubre el seguro</text>';
+  } else {
+    var xl = X(-2.95);
+    s += '<line x1="' + n(xl) + '" y1="' + (eje - 45) + '" x2="' + n(X(-2.3)) + '" y2="' + (eje - 5) + '" class="rp-gauss-lider"/>'
+      +  '<text x="' + n(xl) + '" y="' + (eje - 50) + '" class="rp-gauss-lbl-a" text-anchor="middle">Cubre el seguro</text>';
+  }
+  // La tabla, alineada con las líneas.
+  s += '<text x="' + n(xp) + '" y="' + hy + '" class="rp-gauss-th" text-anchor="middle">Rinde a proteger</text>'
+    +  '<text x="' + n(xp) + '" y="' + (hy + 13) + '" class="rp-gauss-th-s" text-anchor="middle">qq/ha (cobertura)</text>'
+    +  '<text x="' + n(xe) + '" y="' + hy + '" class="rp-gauss-th" text-anchor="middle">Rinde esperado</text>'
+    +  '<text x="' + n(xe) + '" y="' + (hy + 13) + '" class="rp-gauss-th-s" text-anchor="middle">qq/ha · tendencia</text>'
+    +  '<text x="' + n(xc) + '" y="' + hy + '" class="rp-gauss-th">Cultivo</text>';
+  filas.forEach(function(f, i){
+    var y = fy + i * paso;
+    s += '<text x="' + n(xp) + '" y="' + y + '" class="rp-gauss-v" text-anchor="middle">' + rpFmt(f.prot, 1) + '</text>'
+      +  '<text x="' + n(xp) + '" y="' + (y + 14) + '" class="rp-gauss-n" text-anchor="middle">(' + rpFmt(f.cobertura * 100, 0) + '%)</text>'
+      +  '<text x="' + n(xe) + '" y="' + y + '" class="rp-gauss-v" text-anchor="middle">' + rpFmt(f.esperado, 1) + '</text>'
+      +  '<text x="' + n(xe) + '" y="' + (y + 14) + '" class="rp-gauss-n" text-anchor="middle">' + rpEsc(f.tend) + '</text>'
+      +  '<text x="' + n(xc) + '" y="' + (y + 6) + '" class="rp-gauss-c">' + rpEsc(f.nombre) + (f.zonal ? ' · depto' : '') + '</text>';
+  });
+  RP._gauss = { eje: eje, kx: kx, filas: filas.map(function(f){ return { nombre: f.nombre, esperado: f.esperado, s: f.s }; }) };
+  return '<svg class="rp-gauss-svg" viewBox="0 0 ' + C.W + ' ' + H + '" role="img" aria-label="'
+    + 'Campana de los rindes: el rinde esperado al centro y el rinde a proteger a ' + (z === 1 ? 'un desvío' : 'dos desvíos') + ' por debajo">'
+    + s + '<line class="rp-gauss-cruz" x1="0" x2="0" y1="' + (C.top - 14) + '" y2="' + eje + '" style="display:none"/></svg>';
+}
+
+// Línea vertical que sigue al puntero sobre la campana: rinde de cada cultivo en ese punto.
+function rpGaussMover(ev){
+  var D = RP._gauss, C = RP_GAUSS;
+  if(!D || !D.filas.length) return;
+  var svg = ev.currentTarget.querySelector('svg'), caja = ev.currentTarget.parentNode;
+  var r = svg.getBoundingClientRect();
+  if(!r.width) return;
+  var esc = C.W / r.width, x = (ev.clientX - r.left) * esc, y = (ev.clientY - r.top) * esc;
+  if(y > D.eje + 22 || x < C.L || x > C.W - C.R){ rpGaussSalir(); return; }
+  var k = Math.max(-C.K, Math.min(C.K, (x - C.L) / D.kx - C.K));
+  var cruz = svg.querySelector('.rp-gauss-cruz');
+  cruz.setAttribute('x1', x.toFixed(1));
+  cruz.setAttribute('x2', x.toFixed(1));
+  cruz.style.display = '';
+  var tip = caja.querySelector('.rp-tip');
+  tip.textContent = '';
+  var t = document.createElement('b');
+  t.textContent = Math.abs(k) < 0.05 ? 'En el rinde esperado'
+    : rpFmt(Math.abs(k), 1) + (Math.abs(k) < 1.05 && Math.abs(k) > 0.95 ? ' desvío ' : ' desvíos ') + (k < 0 ? 'por debajo' : 'por encima');
+  tip.appendChild(t);
+  var sub = document.createElement('div');
+  sub.className = 'rp-tip-sub';
+  sub.textContent = 'Debajo de este punto: ' + rpFmt(rpCdfNormal(k) * 100, 1) + '% de las campañas';
+  tip.appendChild(sub);
+  D.filas.forEach(function(f){
+    var fila = document.createElement('div');
+    fila.className = 'rp-tip-fila';
+    var nom = document.createElement('span');
+    nom.textContent = f.nombre;
+    var val = document.createElement('b');
+    val.textContent = rpFmt(Math.max(0, f.esperado + k * f.s), 1) + ' qq/ha';
+    fila.appendChild(nom);
+    fila.appendChild(val);
+    tip.appendChild(fila);
+  });
+  rpTipUbicar(tip, caja, ev);
+}
+function rpGaussSalir(){
+  var cont = document.getElementById('rp_esperado');
+  if(!cont) return;
+  var cruz = cont.querySelector('.rp-gauss-cruz');
+  if(cruz) cruz.style.display = 'none';
+  rpTipOcultar(cont.querySelector('.rp-graf-caja'));
+}
+
 function rpRenderTodo(){
   rpRenderCeros();
+  rpRenderHistorico();
   rpRenderRiesgo();
   rpRenderEsperado();
   rpRenderCorrelaciones();
