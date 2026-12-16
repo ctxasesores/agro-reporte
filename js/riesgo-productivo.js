@@ -3228,7 +3228,9 @@ function rpGaussSvg(filas, z){
   function Y(k){ return eje - rpPdfNormal(k) / pmax * C.alto; }
   function n(v){ return v.toFixed(1); }
   var otro = z === 1 ? 2 : 1;
-  var xp = X(-z), xe = X(0), xo = X(-otro), xc = X(0.8);
+  // El nombre del cultivo va a la izquierda, alineado a la derecha contra la
+  // columna del rinde a proteger (se mueve con ella al cambiar de nivel).
+  var xp = X(-z), xe = X(0), xo = X(-otro), xc = xp - 62;
   var hy = eje + 56, fy = eje + 96, paso = 38, H = fy + filas.length * paso - 10;
   var curva = '', cola = 'M' + n(X(-C.K)) + ',' + eje, k;
   for(k = -C.K; k <= C.K + 1e-9; k += 0.05) curva += (curva ? 'L' : 'M') + n(X(k)) + ',' + n(Y(k));
@@ -3267,14 +3269,17 @@ function rpGaussSvg(filas, z){
     +  '<text x="' + n(xp) + '" y="' + (hy + 13) + '" class="rp-gauss-th-s" text-anchor="middle">qq/ha (cobertura)</text>'
     +  '<text x="' + n(xe) + '" y="' + hy + '" class="rp-gauss-th" text-anchor="middle">Rinde esperado</text>'
     +  '<text x="' + n(xe) + '" y="' + (hy + 13) + '" class="rp-gauss-th-s" text-anchor="middle">qq/ha · tendencia</text>'
-    +  '<text x="' + n(xc) + '" y="' + hy + '" class="rp-gauss-th">Cultivo</text>';
+    +  '<text x="' + n(xc) + '" y="' + hy + '" class="rp-gauss-th" text-anchor="end">Cultivo</text>';
   filas.forEach(function(f, i){
     var y = fy + i * paso;
+    // Con Protege − la columna queda cerca del borde: un nombre muy largo se corta (completo al pasar el mouse).
+    var nom = f.nombre + (f.zonal ? ' · depto' : ''), corto = nom.length > 26 ? nom.slice(0, 25) + '…' : nom;
     s += '<text x="' + n(xp) + '" y="' + y + '" class="rp-gauss-v" text-anchor="middle">' + rpFmt(f.prot, 1) + '</text>'
       +  '<text x="' + n(xp) + '" y="' + (y + 14) + '" class="rp-gauss-n" text-anchor="middle">(' + rpFmt(f.cobertura * 100, 0) + '%)</text>'
       +  '<text x="' + n(xe) + '" y="' + y + '" class="rp-gauss-v" text-anchor="middle">' + rpFmt(f.esperado, 1) + '</text>'
       +  '<text x="' + n(xe) + '" y="' + (y + 14) + '" class="rp-gauss-n" text-anchor="middle">' + rpEsc(f.tend) + '</text>'
-      +  '<text x="' + n(xc) + '" y="' + (y + 6) + '" class="rp-gauss-c">' + rpEsc(f.nombre) + (f.zonal ? ' · depto' : '') + '</text>';
+      +  '<text x="' + n(xc) + '" y="' + (y + 6) + '" class="rp-gauss-c" text-anchor="end">'
+      +  (corto !== nom ? '<title>' + rpEsc(nom) + '</title>' : '') + rpEsc(corto) + '</text>';
   });
   RP._gauss = { eje: eje, kx: kx, filas: filas.map(function(f){ return { nombre: f.nombre, esperado: f.esperado, s: f.s }; }) };
   return '<svg class="rp-gauss-svg" viewBox="0 0 ' + C.W + ' ' + H + '" role="img" aria-label="'
@@ -3642,6 +3647,184 @@ function rpRenderCostos(){
     h += '</div>';
   });
   cont.innerHTML = h;
+}
+
+/* ============================================================
+   DESCARGAR PNG — todo el panel como imagen
+   ------------------------------------------------------------
+   Igual que «Descargar PNG» del Panel BCRA (dashboard_bcra.html), con la
+   misma copia local de html-to-image, que se baja recién al primer clic.
+   La imagen es el panel tal como se ve, también lo que queda fuera de la
+   pantalla, al ancho de la ventana. Mientras se arma:
+   - el botón se vuelve la marca («Context · CTX Asesores») y al lado
+     aparece el título con el nombre del análisis;
+   - al pie aparece la fecha de la imagen y la aclaración de que es una
+     simulación informativa;
+   - quedan afuera los controles que en una imagen no dicen nada: la barra
+     de «+ Campaña / + Cultivo / Pegar», el cuadro de pegado, los × de la
+     grilla, los tooltips y la parte de guardar y cargar (clase rp-no-png).
+   Tope de píxeles: Safari en iPhone no dibuja canvas de más de ~16,7
+   millones de píxeles ni de más de 16.384 de lado, así que la resolución
+   baja sola en un panel muy largo. DM Sans se incrusta a mano, como en el
+   Panel BCRA; si no se puede bajar, la imagen sale con la letra del sistema.
+   En el celular se ofrece «Compartir»; si no se puede, se descarga.
+   ============================================================ */
+var RP_PNG_LIB = 'js/html-to-image.min.js?v=9c4e426a07';
+var RP_PNG_MAX_PX = 16e6;
+var RP_PNG = { lib: null, fuentes: null };
+
+function rpPngLib(){
+  if(window.htmlToImage) return Promise.resolve(window.htmlToImage);
+  if(!RP_PNG.lib) RP_PNG.lib = new Promise(function(ok, mal){
+    var s = document.createElement('script');
+    s.src = RP_PNG_LIB;
+    s.onload = function(){ if(window.htmlToImage) ok(window.htmlToImage); else mal(new Error('la librería de imágenes no se cargó bien')); };
+    s.onerror = function(){ RP_PNG.lib = null; s.remove(); mal(new Error('no se pudo bajar la librería de imágenes')); };
+    document.head.appendChild(s);
+  });
+  return RP_PNG.lib;
+}
+
+// DM Sans como datos dentro de la imagen: solo latin y latin-ext, sin itálica.
+async function rpPngFuentes(){
+  var link = document.querySelector('link[rel="stylesheet"][href*="fonts.googleapis.com"]');
+  if(!link) return '';
+  var res = await fetch(link.href);
+  if(!res.ok) throw new Error('Google Fonts ' + res.status);
+  var bloques = ((await res.text()).match(/(\/\*\s*([\w-]+)\s*\*\/\s*)?@font-face\s*\{[^}]*\}/g) || []).filter(function(b){
+    var sub = (b.match(/^\/\*\s*([\w-]+)/) || [])[1];
+    return (!sub || sub === 'latin' || sub === 'latin-ext') && !/font-style:\s*italic/.test(b);
+  });
+  var archivos = {};
+  function comoDato(url){
+    if(!archivos[url]) archivos[url] = fetch(url).then(function(r){
+      if(!r.ok) throw new Error('fuente ' + r.status);
+      return r.blob();
+    }).then(function(blob){
+      return new Promise(function(ok, mal){
+        var fr = new FileReader();
+        fr.onload = function(){ ok(fr.result); };
+        fr.onerror = function(){ mal(fr.error); };
+        fr.readAsDataURL(blob);
+      });
+    });
+    return archivos[url];
+  }
+  var salida = await Promise.all(bloques.map(async function(b){
+    var m = b.match(/url\(\s*['"]?([^'")]+)['"]?\s*\)/);
+    return m ? b.replace(/^\/\*[^*]*\*\/\s*/, '').replace(m[0], 'url(' + (await comoDato(m[1])) + ')') : '';
+  }));
+  return salida.filter(Boolean).join('\n');
+}
+// html-to-image copia cada SVG tal cual, sin la hoja de estilos: los gráficos
+// que se pintan con clases (rindes por campaña, campana, costos) saldrían
+// negros, sin grilla y con las líneas ocultas a la vista. Antes de capturar,
+// cada elemento de un SVG lleva sus estilos calculados en su atributo style;
+// después se vuelve al atributo que tenía.
+var RP_PNG_PROPS_SVG = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray',
+  'stroke-linejoin', 'stroke-linecap', 'paint-order', 'opacity', 'display', 'visibility', 'font-family',
+  'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'dominant-baseline', 'font-variant-numeric'];
+function rpPngFijarSvg(nodo){
+  var antes = [];
+  Array.prototype.forEach.call(nodo.querySelectorAll('svg *'), function(el){
+    var cs = window.getComputedStyle(el), dec = [];
+    RP_PNG_PROPS_SVG.forEach(function(p){ var v = cs.getPropertyValue(p); if(v) dec.push(p + ':' + v); });
+    var previo = el.getAttribute('style');
+    antes.push([el, previo]);
+    el.setAttribute('style', (previo ? previo.replace(/;?\s*$/, ';') : '') + dec.join(';'));
+  });
+  return function(){
+    antes.forEach(function(a){ if(a[1] == null) a[0].removeAttribute('style'); else a[0].setAttribute('style', a[1]); });
+  };
+}
+function rpPngConTope(promesa, ms){
+  return Promise.race([promesa, new Promise(function(_, mal){ setTimeout(function(){ mal(new Error('tardó demasiado')); }, ms); })]);
+}
+
+function rpPngDosDig(n){ return String(n).padStart(2, '0'); }
+function rpPngNombreAnalisis(){
+  var el = document.getElementById('rp_nombre');
+  return ((el && el.value) || RP.localNombre || '').trim();
+}
+// Context_Riesgo_productivo_<análisis>_<aaaa-mm-dd>.png, sin tildes ni signos.
+function rpPngArchivo(nombre, fecha){
+  var limpio = String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40).replace(/_+$/, '');
+  var dia = fecha.getFullYear() + '-' + rpPngDosDig(fecha.getMonth() + 1) + '-' + rpPngDosDig(fecha.getDate());
+  return 'Context_Riesgo_productivo_' + (limpio ? limpio + '_' : '') + dia + '.png';
+}
+
+function rpPngBajar(blob, nombre){
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+}
+// En el celular se ofrece «Compartir» (WhatsApp, guardar en fotos…). Si el
+// navegador no lo permite, o venció el permiso del clic, se descarga.
+async function rpPngEntregar(blob, nombre){
+  var tactil = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  if(tactil && navigator.canShare && typeof File === 'function'){
+    var archivo = new File([blob], nombre, { type: 'image/png' });
+    if(navigator.canShare({ files: [archivo] })){
+      try { await navigator.share({ files: [archivo], title: 'Análisis estadístico de riesgo productivo' }); return 'compartido'; }
+      catch(e){ if(e && e.name === 'AbortError') return 'cancelado'; }
+    }
+  }
+  rpPngBajar(blob, nombre);
+  return 'descargado';
+}
+
+async function rpDescargarPNG(){
+  var nodo = document.getElementById('rp-contenido');
+  var btn = document.getElementById('rp_btn_png'), estado = document.getElementById('rp_png_estado');
+  if(!nodo || !btn || btn.disabled) return;
+  btn.disabled = true;
+  estado.textContent = 'Armando la imagen…';
+  estado.title = '';
+  var h = new Date(), nom = rpPngNombreAnalisis();
+  document.getElementById('rp_png_titulo').textContent = '— Análisis estadístico de riesgo productivo' + (nom ? ' · ' + nom : '');
+  document.getElementById('rp_png_sello').textContent = 'Imagen del ' + rpPngDosDig(h.getDate()) + '/' + rpPngDosDig(h.getMonth() + 1) + '/' + h.getFullYear()
+    + ' a las ' + rpPngDosDig(h.getHours()) + ':' + rpPngDosDig(h.getMinutes()) + '. Es una simulación informativa, no una recomendación ni una cotización.';
+  nodo.classList.add('rp-capturando');
+  var restaurarSvg = null;
+  try {
+    var lib = await rpPngLib();
+    if(document.fonts && document.fonts.ready) await document.fonts.ready;
+    await new Promise(function(r){ requestAnimationFrame(function(){ requestAnimationFrame(r); }); });   // que se pinten la marca y el pie
+    restaurarSvg = rpPngFijarSvg(nodo);
+    var caja = nodo.getBoundingClientRect();
+    var ancho = Math.ceil(caja.width), alto = Math.ceil(Math.max(caja.height, nodo.scrollHeight));
+    var opciones = {
+      width: ancho, height: alto, skipAutoScale: true,
+      pixelRatio: Math.min(2, 16384 / ancho, 16384 / alto, Math.sqrt(RP_PNG_MAX_PX / (ancho * alto))),
+      backgroundColor: RP_FONDO,
+      style: { margin: '0', borderRadius: '0', boxShadow: 'none' },
+      filter: function(n){
+        return !(n.classList && (n.classList.contains('rp-no-png') || n.classList.contains('rp-x') || n.classList.contains('rp-tip')));
+      }
+    };
+    // Las fuentes se arman una sola vez; si fallan, la imagen sale con la letra del sistema.
+    if(RP_PNG.fuentes === null){
+      RP_PNG.fuentes = await rpPngConTope(rpPngFuentes(), 8000).catch(function(e){ console.warn('PNG sin DM Sans:', e.message); return ''; });
+    }
+    opciones.fontEmbedCSS = RP_PNG.fuentes;
+    // Safari a veces dibuja la primera pasada sin las fuentes: se hace una de calentamiento.
+    if(/^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent)) await lib.toCanvas(nodo, opciones).catch(function(){ return null; });
+    var blob = await lib.toBlob(nodo, opciones);
+    if(!blob) throw new Error('el navegador no devolvió la imagen');
+    var archivo = rpPngArchivo(nom, h), r = await rpPngEntregar(blob, archivo);
+    estado.textContent = r === 'cancelado' ? '' : r === 'compartido' ? 'Imagen compartida.' : 'Imagen descargada.';
+    estado.title = r === 'descargado' ? archivo : '';
+  } catch(e){
+    console.error(e);
+    estado.textContent = 'No se pudo armar la imagen: ' + (e && e.message ? e.message : e);
+  } finally {
+    if(restaurarSvg) restaurarSvg();
+    nodo.classList.remove('rp-capturando');
+    btn.disabled = false;
+  }
 }
 
 // Muestra la sección solo si el cliente tiene Agricultura PRO.
