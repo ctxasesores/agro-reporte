@@ -608,7 +608,7 @@ function isAgriculturaPro() {
 // Son ~125 KB que solo usa Agricultura PRO: la sección #sec-riesgo-prod queda
 // oculta para el resto. Por eso no va en un <script> fijo: se baja recién
 // cuando se sabe que el cliente es PRO. El ?v= lo mantiene herramientas/versionar.js.
-const RIESGO_PRODUCTIVO_SRC = 'js/riesgo-productivo.js?v=86b7ee1622';
+const RIESGO_PRODUCTIVO_SRC = 'js/riesgo-productivo.js?v=f7b8c27d6f';
 function ctxCargarRiesgoProductivo() {
   // Ya cargado: solo reevaluar si corresponde mostrarlo.
   if (typeof window.rpAplicarGatePro === 'function') { window.rpAplicarGatePro(); return; }
