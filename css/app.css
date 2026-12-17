@@ -1009,6 +1009,27 @@ input.estr-hered{background:rgba(255,255,255,.02)!important;color:var(--oro-l,#e
 .rp-gauss-v{fill:var(--txt,#e8e0d4);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .rp-gauss-n{fill:var(--gris,#7fa8c4);font-size:9.5px}
 .rp-gauss-c{fill:var(--txt,#e8e0d4);font-size:12.5px;font-weight:600}
+/* Descargar PNG (igual que en el Panel BCRA). Mientras se arma la imagen, el
+   botón se vuelve la marca, al lado aparece el título y al pie la fecha. */
+.rp-png-fila{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px}
+.rp-btn-png{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;border:1px solid rgba(212,160,23,.35);background:rgba(212,160,23,.1);color:var(--oro-l,#f0ca60);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.rp-btn-png:hover:not(:disabled){background:rgba(212,160,23,.2)}
+.rp-btn-png:disabled{opacity:.55;cursor:default}
+.rp-btn-png svg{width:14px;height:14px;flex:none}
+.rp-png-estado{font-size:12px;color:var(--gris,#7fa8c4)}
+.rp-png-titulo,.rp-png-sello,.rp-btn-png .rp-png-marca{display:none}
+.rp-png-titulo{font-size:13px;font-weight:700;color:var(--txt,#e8e0d4)}
+.rp-png-sello{margin:18px 2px 0;font-size:11px;line-height:1.55;color:var(--gris,#7fa8c4)}
+.rp-capturando .rp-png-titulo{display:inline}
+.rp-capturando .rp-png-sello{display:block}
+.rp-capturando .rp-btn-png{background:transparent;border-color:transparent;padding-left:0;padding-right:0;opacity:1;cursor:default}
+.rp-capturando .rp-btn-png svg,.rp-capturando .rp-btn-png .rp-png-txt{display:none}
+.rp-capturando .rp-btn-png .rp-png-marca{display:inline;letter-spacing:.3px}
+/* En la imagen no van barras de desplazamiento (se dibujaban como bandas blancas). */
+.rp-capturando,.rp-capturando *{scrollbar-width:none}
+/* Lo que no sale en la imagen se oculta también en pantalla mientras se arma:
+   si no, el alto medido incluye esos bloques y la imagen queda con un hueco al pie. */
+.rp-capturando .rp-barra,.rp-capturando .rp-pegar,.rp-capturando .rp-guardar{display:none!important}
 .rp-fb{margin-top:8px;padding:7px 11px;border-radius:7px;font-size:11.5px;font-weight:600}
 .rp-fb.ok{background:rgba(106,184,148,.12);border:.5px solid rgba(106,184,148,.4);color:#8fd3b0}
 .rp-fb.err{background:rgba(224,96,96,.12);border:.5px solid rgba(224,96,96,.4);color:#e58f8f}
