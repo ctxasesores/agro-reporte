@@ -456,11 +456,17 @@ const Curva = {
         '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-24', '2027-03-26', '2027-04-02', '2027-05-25', '2027-06-21',
         '2027-07-09', '2027-08-16', '2027-10-11', '2027-12-08', '2027-12-25',
     ]),
+    // Días no laborables con fines turísticos. El mercado opera (BYMA tuvo cierres el 07/12/2026), pero el
+    // BCRA no publica el A3500 y no cuentan como hábiles para el rezago del CER. En la licitación del 13/05/2026,
+    // TZXS7 salió a $980 con TIREA oficial de 5,04%: con la base del 13/03/2026 (la que sale de no contar el
+    // 23/03) da 5,02%; contándolo, la base sería la del 16/03 y daría 4,80%. Se completa cada año (2027: sin fijar).
+    NO_LABORABLES: new Set(['2026-03-23', '2026-07-10', '2026-12-07']),
     sumarDias(iso, n) { return new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); },
     dias(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); },
     esHabil(iso) { const w = new Date(iso + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6 && !Curva.FERIADOS.has(iso); },
+    esHabilBcra(iso) { return Curva.esHabil(iso) && !Curva.NO_LABORABLES.has(iso); },
     habilSiguiente(iso) { let d = Curva.sumarDias(iso, 1); while (!Curva.esHabil(d)) d = Curva.sumarDias(d, 1); return d; },
-    restarHabiles(iso, n) { let d = iso; while (n > 0) { d = Curva.sumarDias(d, -1); if (Curva.esHabil(d)) n--; } return d; },
+    restarHabilesBcra(iso, n) { let d = iso; while (n > 0) { d = Curva.sumarDias(d, -1); if (Curva.esHabilBcra(d)) n--; } return d; },
     // Valor de una serie diaria ([[fecha, valor]] ordenada) en una fecha. Si ese día no está cargado, interpola
     // en forma geométrica entre el dato anterior y el siguiente (el CER crece a tasa diaria constante).
     valorEn(serie, iso) {
@@ -483,7 +489,8 @@ const Curva = {
     //  familia: fija (pesos), cer (real sobre CER), linked (dólar A3500), hard (dólar MEP).
     //  precio: por 100 VN, en la moneda en que cotiza (pesos, o dólares las especies D).
     //  flujos: [{fecha, monto}] por 100 VN en la unidad de la familia (ver bonos_flujos).
-    //  Liquidación T+1. CER del valor técnico: el de 10 días hábiles antes de la liquidación.
+    //  Liquidación T+1. CER del valor técnico: el de 10 días hábiles del BCRA antes de la liquidación
+    //  (sin feriados ni días no laborables).
     bono({ familia, precio, fechaPrecio, flujos, cerBase, a3500, cer }) {
         const s = Curva.habilSiguiente(fechaPrecio);
         const futuros = flujos.filter(f => f.fecha > s).sort((x, y) => (x.fecha < y.fecha ? -1 : 1));
@@ -493,7 +500,7 @@ const Curva = {
             if (!(a3500 > 0)) return { motivo: 'falta el A3500 del día' };
             p = precio / a3500;
         } else if (familia === 'cer') {
-            const c = cer ? Curva.valorEn(cer, Curva.restarHabiles(s, 10)) : null;
+            const c = cer ? Curva.valorEn(cer, Curva.restarHabilesBcra(s, 10)) : null;
             if (!(cerBase > 0)) return { motivo: 'falta la base CER' };
             if (!(c > 0)) return { motivo: 'falta el CER' };
             k = c / cerBase;   // valor técnico por unidad de VN, en pesos de hoy

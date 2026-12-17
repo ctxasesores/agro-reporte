@@ -3087,7 +3087,8 @@ function mostrarToast(id, msg, type) {
     linked: 'Dólar linked: una línea con la fecha de pago y 100 de amortización (dólares por 100 VN). Ejemplo: 15/01/2027;0;100',
     hard:   'Hard dollar: todos los cupones y amortizaciones futuros, en dólares por 100 VN originales, como figuran en el flujo de fondos del bono. Ejemplo: 30/12/2026;0,50;0',
   };
-  // Feriados con el mercado cerrado: la misma lista que el panel (dashboard_bcra.html, Curva.FERIADOS).
+  // Feriados con el mercado cerrado y días no laborables: las mismas listas que el panel
+  // (dashboard_bcra.html, Curva.FERIADOS y Curva.NO_LABORABLES; el porqué está ahí).
   const BONOS_FERIADOS = new Set([
     '2026-01-01', '2026-02-16', '2026-02-17', '2026-03-24', '2026-04-02', '2026-04-03', '2026-05-01', '2026-05-25',
     '2026-06-15', '2026-07-09', '2026-08-17', '2026-10-12', '2026-11-23', '2026-12-08', '2026-12-25',
@@ -3095,7 +3096,9 @@ function mostrarToast(id, msg, type) {
     '2027-07-09', '2027-08-16', '2027-10-11', '2027-12-08', '2027-12-25',
   ]);
   const bonosMasDias = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const BONOS_NO_LABORABLES = new Set(['2026-03-23', '2026-07-10', '2026-12-07']);
   const bonosHabil = iso => { const w = new Date(iso + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6 && !BONOS_FERIADOS.has(iso); };
+  const bonosHabilBcra = iso => bonosHabil(iso) && !BONOS_NO_LABORABLES.has(iso);   // para el rezago del CER
   function bonosNumero(t) {
     const x = String(t == null ? '' : t).trim().replace(/\s/g, '');
     if (x === '') return 0;
@@ -3147,7 +3150,8 @@ function mostrarToast(id, msg, type) {
   }
 
   // Base = 100 × CER ÷ valor técnico. El valor técnico «al» día de cierre usa el CER de 10 días
-  // hábiles antes de la liquidación (T+1): así lo publica Rava (verificado con TZXD8 el 02/12/2026).
+  // hábiles del BCRA antes de la liquidación (T+1), sin contar los días no laborables: así lo publica
+  // Rava (verificado con TZXD8 el 02/12/2026, y con TZXM7, TZXD7 y TZXD8 al 16/12/2026: CER del 01/12).
   async function calcularBaseCerBonos() {
     const st = document.getElementById('be-status');
     const vt = bonosNumero(document.getElementById('be-vt').value);
@@ -3156,7 +3160,7 @@ function mostrarToast(id, msg, type) {
     let s = bonosMasDias(f, 1);
     while (!bonosHabil(s)) s = bonosMasDias(s, 1);
     let ref = s;
-    for (let n = 10; n > 0;) { ref = bonosMasDias(ref, -1); if (bonosHabil(ref)) n--; }
+    for (let n = 10; n > 0;) { ref = bonosMasDias(ref, -1); if (bonosHabilBcra(ref)) n--; }
     const ser = await sb.from('bcra_series').select('id').eq('codigo', 'cer').limit(1);
     const sid = ser.data && ser.data[0] && ser.data[0].id;
     if (!sid) { st.textContent = '✗ No encontré la serie CER.'; return; }
