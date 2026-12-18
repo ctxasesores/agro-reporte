@@ -55,7 +55,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=c132267fa8">
+<link rel="stylesheet" href="css/app.css?v=2326d2358a">
 <link rel="stylesheet" href="css/login-animacion.css?v=d45193dbaa">
 </head>
 <body>
@@ -668,7 +668,6 @@
       </a>
     </nav>
     <div class="sidebar-footer">
-      <div class="sidebar-tagline" data-b="text">Asesoría estratégica<br>financiera agropecuaria</div>
       <div class="sidebar-date" data-b="text" id="s-fecha">—</div>
       <!-- Acceso oculto: no se ve hasta pasar el cursor; abre el dashboard de escenarios -->
       <button class="btn-oculto" type="button" onclick="switchDashboard('escenarios')" title="Escenarios · covarianzas" aria-label="Escenarios con varianzas y covarianzas">
@@ -1968,7 +1967,7 @@ function cerrarMacroModal(ev){
   // OJO: este valor y el `build` de version.json son el MISMO build y se suben
   // juntos, en el mismo commit. No se edita a mano: `node herramientas/versionar.js`
   // sube juntos este valor, version.json, CACHE_VERSION de sw.js y los ?v= de los archivos.
-  var CTX_BUILD = '20261216-2058';
+  var CTX_BUILD = '20261218-0827';
   var _ultimoChequeoBuild = 0;
   var CTX_CLAVE_INTENTO = 'ctx_upd_intento';   // en sessionStorage: { build, n }
 
