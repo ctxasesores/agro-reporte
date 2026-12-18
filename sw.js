@@ -23,7 +23,7 @@
    quedar con el shell anterior en el fallback.
    ============================================================ */
 
-const CACHE_VERSION = 'ctx-v98';
+const CACHE_VERSION = 'ctx-v99';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 
 // Solo el shell. Nada de datos.
@@ -31,7 +31,7 @@ const SHELL_ASSETS = [
   './',
   './index.html',
   './js/d3-sankey.min.js?v=8286db5d6a',
-  './css/app.css?v=c132267fa8',
+  './css/app.css?v=2326d2358a',
   './css/login-animacion.css?v=d45193dbaa',
   './js/login-animacion.js?v=ed05975f74',
   './kpi-financiero.js?v=9557829734',
