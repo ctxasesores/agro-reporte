@@ -14,7 +14,9 @@
     <!--
       Panel BCRA (modal «Macro BCRA» de index.html).
       Arriba, lo de siempre en formato compacto: reservas, tipos de cambio,
-      tasas, inflación, CER y UVA (vista bcra_latest_valores).
+      tasas, inflación, CER y UVA (vista bcra_latest_valores). En «Tasas e
+      inflación», también la TAMAR en dólares esperada, que se calcula en la
+      sección de riesgo país y TAMAR.
       Abajo, los granos de pizarra Rosario (bcr_pizarra) medidos en pesos, en
       dólar A3500 y MEP (bcra_observaciones) y en nominales de bonos soberanos
       (v_bonos_cotizaciones, que carga la Edge Function actualizar-bonos), con su
@@ -611,8 +613,8 @@ const MACRO = {
 };
 const ES_TASA = new Set(['baibar', 'tamar_priv', 'tm20_priv', 'adelantos_cc']);
 
-function statHtml(etiqueta, valor, unidad, ancho, notaFecha) {
-    return `<div class="stat${ancho ? ' ancho' : ''}"><div class="stat-k">${esc(etiqueta)}</div><div class="stat-v">${valor}${unidad || notaFecha ? `<span class="stat-u">${esc([unidad, notaFecha].filter(Boolean).join(' · '))}</span>` : ''}</div></div>`;
+function statHtml(etiqueta, valor, unidad, ancho, notaFecha, id) {
+    return `<div class="stat${ancho ? ' ancho' : ''}"${id ? ` id="${id}"` : ''}><div class="stat-k">${esc(etiqueta)}</div><div class="stat-v">${valor}${unidad || notaFecha ? `<span class="stat-u">${esc([unidad, notaFecha].filter(Boolean).join(' · '))}</span>` : ''}</div></div>`;
 }
 function valorMacro(cod, item, dec, unidad) {
     const n = item ? Number(item.valor) : NaN;
@@ -621,6 +623,22 @@ function valorMacro(cod, item, dec, unidad) {
     if (unidad === '%') return fmt(n, dec) + '%';
     if (unidad === '$') return '$ ' + fmt(n, dec);
     return fmt(n, dec);
+}
+// TAMAR en dólares esperada, la misma del gráfico de riesgo país y TAMAR: la TAMAR de bancos privados contra la
+// devaluación que descuenta el dólar futuro a 3 meses, en % anual. La calcula cargarRiesgo(), que corre en paralelo con
+// la carga de la vista macro: el recuadro lo pinta la que termina última (sin dato, «—»). Lleva signo porque puede ser
+// negativa y, si su dato es de otro día que el de las tasas, dice cuál.
+const TASAS = { fecha: null };   // día de las tasas n.a. del recuadro
+function statTamarUsd() {
+    const s = RP.datos ? RP.datos.usd_esperada : null, u = s && s.length ? s[s.length - 1] : null;
+    // Si la nota no entra al lado del valor, baja entera al renglón de abajo: espacios duros alrededor del punto y un
+    // espacio de ancho cero al principio, que es el único lugar donde se puede cortar.
+    const nota = '\u200b' + ['esperada', u && TASAS.fecha && u[0] !== TASAS.fecha ? fechaCorta(u[0]) : ''].filter(Boolean).join('\u00a0·\u00a0');
+    return statHtml('TAMAR en dólares', u ? `${signoNum(u[1], 1)}%` : '—', '', false, nota, 'stat-tamar-usd');
+}
+function pintarTamarUsd() {
+    const el = document.getElementById('stat-tamar-usd');
+    if (el) el.outerHTML = statTamarUsd();
 }
 function maxFecha(items) { return items.map(x => x && x.fecha).filter(Boolean).sort().pop() || null; }
 
@@ -640,9 +658,9 @@ function pintarMacro(filas) {
     document.getElementById('fx-sub').textContent = fFx ? `$ por USD al ${fechaCorta(fFx)}` : '';
 
     const tasas = MACRO.tasas.slice(0, 4).map(([c]) => por[c]);
-    const infl = por.inflacion_mensual;
-    document.getElementById('tasas-stats').innerHTML = MACRO.tasas.map(([c, et, dec, unidad]) => statHtml(et, valorMacro(c, por[c], dec, unidad))).join('');
-    const fT = maxFecha(tasas);
+    const infl = por.inflacion_mensual, fT = maxFecha(tasas);
+    TASAS.fecha = fT;
+    document.getElementById('tasas-stats').innerHTML = MACRO.tasas.map(([c, et, dec, unidad]) => statHtml(et, valorMacro(c, por[c], dec, unidad))).join('') + statTamarUsd();
     document.getElementById('tasas-sub').textContent = [fT ? `Tasas n.a. al ${fechaCorta(fT)}` : '', infl && infl.fecha ? `inflación de ${MESES_NOMBRE[Number(infl.fecha.slice(5, 7)) - 1]}` : ''].filter(Boolean).join(' · ');
 
     document.getElementById('coef-stats').innerHTML = MACRO.coef.map(([c, et, dec, unidad]) => unidad === '$' ? statHtml(et, valorMacro(c, por[c], dec, '$')) : statHtml(et, valorMacro(c, por[c], dec), unidad)).join('');
@@ -1462,6 +1480,7 @@ async function cargarRiesgo() {
         usd_esperada: Riesgo.esperada(series.tamar_priv, series.tc_mayorista, futuros),
         usd_realizada: Riesgo.realizada(series.tamar_priv, series.tc_mayorista),
     };
+    pintarTamarUsd();   // el recuadro de «Tasas e inflación», si la vista macro ya se pintó
     const ult = s => s.length ? fechaLarga(s[s.length - 1][0]) : null, d = RP.datos;
     document.getElementById('rp').classList.remove('vacio');
     document.getElementById('rp-estado').textContent = `Riesgo país al ${ult(d.riesgo_pais)}`
