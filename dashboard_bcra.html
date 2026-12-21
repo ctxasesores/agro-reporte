@@ -35,6 +35,9 @@
       publica ArgentinaDatos con datos de Ámbito (Edge Function
       actualizar-riesgo-pais); la TAMAR, la de bancos privados del BCRA. Las dos
       salen de bcra_observaciones, filtradas por el rango plausible de la serie.
+      Abajo, otro gráfico con la TAMAR en dólares (paridad de tasas: esperada contra
+      el dólar futuro de A3 a 3 meses y realizada en 12 meses con el A3500), con las
+      mismas fechas y el mismo cursor.
       Qué NO hace: no recomienda instrumentos, no interpola ni arrastra precios
       de otra rueda (un dato que falta queda como hueco en la curva). La
       variación del mes de los bonos es de precio; la curva de rendimientos sí
@@ -123,6 +126,8 @@
     .rp-k { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; font-size: 12px; color: var(--muted); }
     .rp-k b { color: var(--texto); font-weight: 600; }
     .rp-linea { display: inline-block; width: 16px; height: 0; border-top: 2px solid; border-radius: 2px; }
+    .rp-linea.rayas { border-top-style: dashed; }
+    .rp-cifras.rp-usd { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.07); }
     .rp-v { margin-top: 2px; font-size: 22px; font-weight: 500; letter-spacing: -.3px; color: #fff; font-variant-numeric: tabular-nums; }
     .rp-v small { margin-left: 5px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--tenue); }
     .rp-var { margin-top: 2px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -289,6 +294,12 @@
                 <div class="rp-tip no-png" id="rp-tip" role="status" aria-live="polite" hidden></div>
             </div>
             <p class="rp-nota" id="rp-ayuda">Riesgo país en el eje izquierdo, en puntos básicos, y TAMAR en el derecho, en % nominal anual. Las dos escalas son independientes: que las líneas se crucen o se separen no significa nada; lo que sirve es ver cuándo suben o bajan juntas. Con el mouse, el dedo o las flechas del teclado se ve el valor de cada día.</p>
+            <div class="rp-cifras rp-usd" id="rp-cifras-usd"></div>
+            <div class="rp-graf" id="rp-graf-usd" tabindex="0" aria-describedby="rp-ayuda-usd">
+                <div id="rp-svg-usd"></div>
+                <div class="rp-tip no-png" id="rp-tip-usd" role="status" aria-live="polite" hidden></div>
+            </div>
+            <p class="rp-nota" id="rp-ayuda-usd">La TAMAR en dólares, en % anual: (1 + TAMAR del período) ÷ (1 + devaluación del período) − 1. La <b>esperada</b> usa la devaluación que descuenta el dólar futuro a 3 meses (hay datos desde el 15/07/2026); la <b>realizada</b>, lo que rindió en dólares un plazo fijo a TAMAR renovado cada 30 días en los 12 meses que terminan ese día, con el dólar A3500 (hay datos desde octubre de 2025: hace falta un año de TAMAR, que el BCRA publica desde octubre de 2024). Por encima de cero, la TAMAR le ganó (o se espera que le gane) al dólar. Tiene las mismas fechas que el gráfico de arriba y el cursor se mueve en los dos.</p>
             <details class="rp-tabla no-png"><summary>Ver los datos del gráfico</summary><div class="tabla-scroll" id="rp-tabla"></div></details>
         </div>
     </section>
@@ -325,7 +336,7 @@
 
     <footer>
         <p>Macro: BCRA; MEP, CCL y blue, DolarApi (venta). Brecha MEP = MEP ÷ mayorista A3500 − 1.</p>
-        <p>Riesgo país: índice EMBI de J.P. Morgan (diferencial, en puntos básicos, de los bonos argentinos en dólares sobre los del Tesoro de EE.UU.), con datos de Ámbito vía <a href="https://argentinadatos.com" target="_blank" rel="noopener">ArgentinaDatos</a>. TAMAR: tasa mayorista de bancos privados del BCRA, en % nominal anual.</p>
+        <p>Riesgo país: índice EMBI de J.P. Morgan (diferencial, en puntos básicos, de los bonos argentinos en dólares sobre los del Tesoro de EE.UU.), con datos de Ámbito vía <a href="https://argentinadatos.com" target="_blank" rel="noopener">ArgentinaDatos</a>. TAMAR: tasa mayorista de bancos privados del BCRA, en % nominal anual. Dólar futuro: ajuste diario de los contratos de dólar de A3; TAMAR en dólares calculada por Context.</p>
         <p>Pizarra: Cámara Arbitral de Cereales de Rosario, precio orientativo de mercadería disponible con pago contado; (E) = estimativo, sin cotización. A3500 y MEP del mismo día de la pizarra: si falta, queda un hueco. Bonos: cierres de BYMA por 100 VN (data912; el histórico anterior al 02/12/2026 viene de IOL, Rava y Compararbonos); los D, pasados a pesos con el MEP implícito AL30/AL30D. VN por tonelada = pizarra ÷ (precio por 100 VN ÷ 100).</p>
         <p>La variación es de precio: no suma cupones ni amortizaciones cobrados. Simulación informativa: no es una recomendación de inversión.</p>
         <p class="solo-png" id="png-sello"></p>
@@ -997,14 +1008,34 @@ async function todas(armar) {
 // y dos franjas. Para que no se lea de más: las dos escalas comparten las líneas de la grilla, cada eje lleva su
 // nombre con el color de su línea, y la nota aclara que un cruce entre las líneas no significa nada.
 // Colores validados contra el fondo oscuro (banda de luminosidad, daltonismo y contraste).
+// Abajo, otro gráfico con la TAMAR en dólares (21/12/2026), por paridad de tasas («Fisher internacional»):
+// (1 + TAMAR del período) ÷ (1 + devaluación del período) − 1, en % anual, con el cero marcado (puede ser negativa).
+//  · Esperada: contra la devaluación que descuenta el dólar futuro de A3 a 91 días (tasa interpolada entre los
+//    contratos de cada rueda; a3_historico tiene ruedas completas desde el 15/07/2026).
+//  · Realizada: lo que rindió en dólares, en los 12 meses que terminan ese día, un plazo fijo a TAMAR renovado cada
+//    30 días (a la TAMAR del día de cada renovación), con el A3500 de punta a punta.
+// Usa los márgenes del de arriba, así que las fechas quedan alineadas, y comparte el cursor: se mueve en los dos y el
+// recuadro con los valores sale en el gráfico que se está mirando. El de arriba no cambió. Lo que no hace: comparar la
+// TAMAR en dólares con el riesgo país; el futuro ya descuenta la devaluación (paridad cubierta) y lo que queda se
+// parece más a la tasa del dólar local que a la prima de default del Estado. Las dos líneas son la misma serie medida
+// de dos maneras: comparten color (validado de a pares con los de arriba) y se distinguen por el trazo.
 const RP_SERIES = [
     { cod: 'riesgo_pais', nombre: 'Riesgo país', unidad: 'pb', color: '#c49119' },
     { cod: 'tamar_priv', nombre: 'TAMAR', unidad: '% n.a.', color: '#4a98dc' },
 ];
+const RP_USD = [
+    { cod: 'usd_esperada', nombre: 'TAMAR en dólares, esperada', corto: 'Esperada', unidad: '% anual', color: '#e0779f' },
+    { cod: 'usd_realizada', nombre: 'TAMAR en dólares, realizada', corto: 'Realizada 12 m', unidad: '% anual', color: '#e0779f', rayas: true },
+];
+const RP_PLAZO_FUTURO = 91;   // días: «a 3 meses»
+const RP_EXPLICA = {
+    usd_esperada: 'Contra la devaluación que descuenta el dólar futuro a 3 meses',
+    usd_realizada: 'Plazo fijo a TAMAR renovado cada 30 días, en los últimos 12 meses',
+};
 const RP_RANGOS = [[3, '3M', '3 meses'], [6, '6M', '6 meses'], [12, '1A', '1 año'], [24, '2A', '2 años']];
 const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const RP_FONDO = '#152c43';
-const RP = { datos: null, meses: 12, modelo: null, geo: null, cursor: null, toque: false };
+const RP = { datos: null, meses: 12, modelo: null, geo: null, geoUsd: null, cursor: null, donde: 'arriba', toque: false };
 
 // n meses antes de una fecha ISO, el mismo día (o el último del mes si no existe), como la ventana de granos.
 function mesesAntes(iso, n) {
@@ -1013,11 +1044,69 @@ function mesesAntes(iso, n) {
     return new Date(Date.UTC(y, m - 1 - n, Math.min(d, ult))).toISOString().slice(0, 10);
 }
 const tISO = f => Date.parse(f + 'T00:00:00Z');
-const valorRP = (cod, v) => cod === 'riesgo_pais' ? `${fmt(v, 0)} pb` : `${fmt(v, 2)}%`;
+const signoNum = (v, d) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v), d)}`;
+const valorRP = (cod, v) => cod === 'riesgo_pais' ? `${fmt(v, 0)} pb` : cod === 'tamar_priv' ? `${fmt(v, 2)}%` : `${signoNum(v, 1)}%`;
 const signoPct = r => `${r > 0 ? '+' : r < 0 ? '−' : ''}${fmt(Math.abs(r) * 100, 1)}%`;
 
-// Cálculo puro (window.CTXRiesgo, para las pruebas). series: { riesgo_pais: [[fecha, valor]…], tamar_priv: […] }.
+// Cálculo puro (window.CTXRiesgo, para las pruebas). series: { riesgo_pais: [[fecha, valor]…], tamar_priv, usd_esperada,
+// usd_realizada: […] }.
 const Riesgo = {
+    // El último punto en o antes de una fecha (búsqueda binaria), o null.
+    enOAntes(puntos, f) {
+        let a = 0, b = puntos.length - 1, r = null;
+        while (a <= b) { const c = (a + b) >> 1; if (puntos[c][0] <= f) { r = puntos[c]; a = c + 1; } else b = c - 1; }
+        return r;
+    },
+    // Vencimiento de un contrato de dólar futuro de A3 («12_2026»): el último día hábil del mercado de ese mes.
+    vencimientoDLR(v) {
+        const x = /^(\d{1,2})_(\d{4})$/.exec(String(v || ''));
+        if (!x) return null;
+        let d = new Date(Date.UTC(+x[2], +x[1], 0)).toISOString().slice(0, 10);
+        while (!Curva.esHabil(d)) d = Curva.sumarDias(d, -1);
+        return d;
+    },
+    // TAMAR en dólares, esperada. En cada rueda con ajustes de dólar futuro y A3500 del mismo día: la devaluación de
+    // cada contrato pasada a tasa anual efectiva, interpolada a 91 días entre el contrato anterior y el siguiente (sin
+    // los que vencen en menos de 15 días), contra la TAMAR del día renovada cada 30 días; el resultado, en % anual.
+    // futuros: [{fecha, vto, precio}] con vto ya en fecha.
+    esperada(tamar, a3500, futuros, plazo = RP_PLAZO_FUTURO) {
+        const spot = new Map(a3500), porFecha = new Map(), out = [];
+        for (const c of futuros) { if (!porFecha.has(c.fecha)) porFecha.set(c.fecha, []); porFecha.get(c.fecha).push(c); }
+        for (const fecha of [...porFecha.keys()].sort()) {
+            const s = spot.get(fecha), ta = Riesgo.enOAntes(tamar, fecha);
+            if (!(s > 0) || !ta || Curva.dias(ta[0], fecha) > 7) continue;
+            const pts = porFecha.get(fecha).map(c => ({ d: Curva.dias(fecha, c.vto), pr: c.precio }))
+                .filter(p => p.d >= 15 && p.pr > 0).map(p => ({ d: p.d, r: Math.pow(p.pr / s, 365 / p.d) - 1 }))
+                .sort((x, y) => x.d - y.d);
+            const ant = pts.filter(p => p.d <= plazo).pop(), sig = pts.find(p => p.d >= plazo);
+            if (!ant || !sig) continue;
+            const r = sig.d === ant.d ? ant.r : ant.r + (sig.r - ant.r) * (plazo - ant.d) / (sig.d - ant.d);
+            const pesos = Math.pow(1 + ta[1] / 100 * 30 / 365, plazo / 30), deva = Math.pow(1 + r, plazo / 365);
+            out.push([fecha, (Math.pow(pesos / deva, 365 / plazo) - 1) * 100]);
+        }
+        return out;
+    },
+    // TAMAR en dólares, realizada: en cada día con A3500, lo que rindió en dólares en los 12 meses anteriores un plazo
+    // fijo a TAMAR renovado cada 30 días, a la TAMAR del día de cada renovación (el último tramo, por los días que
+    // falten). El dato de A3500 o de TAMAR más cercano hacia atrás tiene que estar a no más de 7 días.
+    realizada(tamar, a3500) {
+        if (!tamar.length) return [];
+        const out = [];
+        for (const [fecha, s1] of a3500) {
+            const ini = Curva.sumarDias(fecha, -365);
+            if (ini < tamar[0][0]) continue;
+            const p0 = Riesgo.enOAntes(a3500, ini);
+            if (!p0 || Curva.dias(p0[0], ini) > 7) continue;
+            let pesos = 1, ok = true;
+            for (let d = ini; d < fecha; d = Curva.sumarDias(d, 30)) {
+                const t = Riesgo.enOAntes(tamar, d);
+                if (!t || Curva.dias(t[0], d) > 7) { ok = false; break; }
+                pesos *= 1 + t[1] / 100 * Math.min(30, Curva.dias(d, fecha)) / 365;
+            }
+            if (ok) out.push([fecha, (pesos / (s1 / p0[1]) - 1) * 100]);
+        }
+        return out;
+    },
     // Período: de n meses antes del último dato (de cualquiera de las dos) hasta ese dato.
     modelo(series, meses) {
         const rp = series.riesgo_pais || [], ta = series.tamar_priv || [];
@@ -1029,6 +1118,11 @@ const Riesgo = {
             const pts = (series[s.cod] || []).filter(p => p[0] >= inicio && p[0] <= fin);
             out.series.push({ ...s, puntos: pts, primero: pts[0] || null, ultimo: pts[pts.length - 1] || null });
         }
+        // La TAMAR en dólares, en la misma ventana. No suma fechas al cursor: en cada fecha se busca su dato más cercano.
+        out.usd = RP_USD.map(s => {
+            const pts = (series[s.cod] || []).filter(p => p[0] >= inicio && p[0] <= fin);
+            return { ...s, puntos: pts, primero: pts[0] || null, ultimo: pts[pts.length - 1] || null };
+        });
         out.fechas = [...new Set(out.series.flatMap(x => x.puntos.map(p => p[0])))].sort();
         out.tiempos = out.fechas.map(tISO);
         return out;
@@ -1067,7 +1161,7 @@ const Riesgo = {
     // Último dato de cada mes, del más reciente al más viejo (para la tabla).
     meses(M) {
         const filas = new Map();
-        for (const s of M.series) for (const p of s.puntos) {
+        for (const s of [...M.series, ...(M.usd || [])]) for (const p of s.puntos) {
             const k = p[0].slice(0, 7), f = filas.get(k) || {};
             if (!f[s.cod] || p[0] > f[s.cod][0]) f[s.cod] = p;
             filas.set(k, f);
@@ -1149,12 +1243,74 @@ function svgRiesgo(M, ancho) {
     return { svg: s + '</svg>', X, Ys: { riesgo_pais: YI, tamar_priv: YD }, m, W, H, pw, ph, t0, t1 };
 }
 
+function ariaUsd(M) {
+    const partes = M.usd.filter(s => s.ultimo).map(s => `${s.nombre}: ${valorRP(s.cod, s.ultimo[1])} el ${fechaLarga(s.ultimo[0])}`);
+    return `TAMAR en dólares, en % anual, esperada y realizada en 12 meses, del ${fechaLarga(M.inicio)} al ${fechaLarga(M.fin)}. ${partes.length ? partes.join('. ') + '.' : 'Sin datos en el período.'}`;
+}
+
+// Gráfico de abajo: la TAMAR en dólares, con el ancho y los márgenes del de arriba para que las fechas queden
+// alineadas. Un solo eje en % anual que siempre incluye el cero, con la línea del cero marcada.
+function svgUsd(M, geo) {
+    const { W, X, pw } = geo, chico = W < 460, fs = chico ? 10 : 11, letra = fs * 0.56;
+    const m = { l: geo.m.l, r: geo.m.r, t: chico ? 40 : 26, b: 24 }, ph = chico ? 120 : 150, H = m.t + ph + m.b;
+    const ser = M.usd, vals = ser.flatMap(se => se.puntos.map(p => p[1]));
+    let s = `<svg class="rp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(ariaUsd(M))}">`;
+    // Nombre del gráfico y qué es cada línea: en un renglón en la computadora (las líneas, a la derecha) y en dos en
+    // el celular.
+    const yl = m.t - 10, yt = chico ? m.t - 25 : yl;
+    s += `<text x="${m.l}" y="${yt}" font-size="${fs}" fill="#a9bccf"><tspan font-weight="700" fill="#dce8f5">TAMAR en dólares</tspan> · % anual</text>`;
+    const largo = ser.reduce((t, se) => t + 19 + se.corto.length * letra, 0) + 12 * (ser.length - 1);
+    let xl = chico ? m.l : W - m.r - largo;
+    for (const se of ser) {
+        s += `<line x1="${xl.toFixed(1)}" y1="${yl - 4}" x2="${(xl + 14).toFixed(1)}" y2="${yl - 4}" stroke="${se.color}" stroke-width="2" stroke-linecap="round"${se.rayas ? ' stroke-dasharray="4 3"' : ''}></line>`
+           + `<text x="${(xl + 19).toFixed(1)}" y="${yl}" font-size="${fs}" fill="#a9bccf">${se.corto}</text>`;
+        xl += 19 + se.corto.length * letra + 12;
+    }
+    // Meses: una marca abajo, con el mismo paso que el gráfico de arriba.
+    const pasoM = [1, 2, 3, 6, 12].find(k => M.meses / k <= Math.max(2, Math.floor(pw / 72))) || 12;
+    let [ya, ma] = M.inicio.split('-').map(Number);
+    for (let k = 0; k < 40; k++, ma++) {
+        if (ma > 12) { ma = 1; ya++; }
+        const f = `${ya}-${String(ma).padStart(2, '0')}-01`;
+        if (f > M.fin) break;
+        if (f < M.inicio || (ma - 1) % pasoM) continue;
+        const x = X(f), ancla = x < m.l + 16 ? 'start' : x > W - m.r - 16 ? 'end' : 'middle';
+        s += `<line x1="${x.toFixed(1)}" y1="${m.t + ph}" x2="${x.toFixed(1)}" y2="${m.t + ph + 4}" stroke="rgba(255,255,255,.25)"></line>`
+           + `<text x="${x.toFixed(1)}" y="${H - 6}" text-anchor="${ancla}" font-size="10" fill="#9fb3c8">${MES3[ma - 1]}-${String(ya).slice(2)}</text>`;
+    }
+    if (!vals.length) {
+        s += `<rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="rgba(255,255,255,.02)" rx="6"></rect>`
+           + `<text x="${m.l + pw / 2}" y="${m.t + ph / 2 + 4}" text-anchor="middle" font-size="${fs}" fill="#9fb3c8">Sin datos en el período</text>`;
+        return { svg: s + '</svg>', X, Ys: {}, m, W, H, pw };
+    }
+    const e = Riesgo.escala([...vals, 0], ph), n = Math.round((e.hi - e.lo) / e.paso), dec = decPaso(e.paso);
+    const Y = v => m.t + (1 - (v - e.lo) / (e.hi - e.lo)) * ph;
+    for (let k = 0; k <= n; k++) {
+        const v = e.lo + k * e.paso, y = Y(v).toFixed(1), cero = Math.abs(v) < e.paso / 1e6;
+        s += `<line x1="${m.l}" y1="${y}" x2="${W - m.r}" y2="${y}" stroke="${cero ? 'rgba(255,255,255,.3)' : 'rgba(255,255,255,.07)'}"></line>`
+           + `<text x="${m.l - 6}" y="${(+y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="${cero ? '#dce8f5' : '#9fb3c8'}">${fmt(cero ? 0 : v, dec)}%</text>`;
+    }
+    for (const se of ser) {
+        if (!se.puntos.length) continue;
+        const d = caminoRP(se.puntos, X, Y), u = se.ultimo;
+        s += `<path d="${d}" fill="none" stroke="${RP_FONDO}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path>`
+           + `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${se.rayas ? ' stroke-dasharray="5 4"' : ''}></path>`
+           + `<circle class="rp-final" cx="${X(u[0]).toFixed(1)}" cy="${Y(u[1]).toFixed(1)}" r="3.5" fill="${se.color}" stroke="${RP_FONDO}" stroke-width="2"></circle>`;
+    }
+    s += `<g class="rp-cursor" visibility="hidden"><line class="rp-cl" x1="0" x2="0" y1="${m.t}" y2="${m.t + ph}" stroke="rgba(255,255,255,.5)" stroke-width="1"></line>`
+       + ser.filter(se => se.puntos.length).map(se => `<circle class="rp-cp" data-cod="${se.cod}" r="4.5" fill="${se.color}" stroke="${RP_FONDO}" stroke-width="2"></circle>`).join('') + '</g>';
+    return { svg: s + '</svg>', X, Ys: Object.fromEntries(ser.map(se => [se.cod, Y])), m, W, H, pw };
+}
+
 function pintarRiesgo() {
     const M = RP.modelo, cont = document.getElementById('rp-svg');
     if (!M) return;
     const g = svgRiesgo(M, cont.clientWidth || 600);
     cont.innerHTML = g.svg;
     RP.geo = g;
+    const gu = svgUsd(M, g);
+    document.getElementById('rp-svg-usd').innerHTML = gu.svg;
+    RP.geoUsd = gu;
     if (RP.cursor !== null) cursorRiesgo(RP.cursor);
 }
 
@@ -1173,46 +1329,48 @@ function actualizarRiesgo() {
         const flecha = Math.abs(dif) < 1e-9 ? '=' : dif > 0 ? '▲' : '▼';
         return `<div class="rp-cifra">${k}<div class="rp-v">${valor}</div><div class="rp-var">${flecha} ${abs} (${signoPct(v / vb - 1)}) desde el ${fechaLarga(fb)}</div></div>`;
     }).join('');
-    const filas = Riesgo.meses(M).map(([mes, f]) => {
-        const [y, mm] = mes.split('-').map(Number), rp = f.riesgo_pais, ta = f.tamar_priv;
-        return `<tr><td>${MES3[mm - 1]}-${String(y).slice(2)}<span>${fechaCorta((rp || ta)[0])}</span></td><td>${rp ? fmt(rp[1], 0) : '—'}</td><td>${ta ? fmt(ta[1], 2) : '—'}</td></tr>`;
+    document.getElementById('rp-cifras-usd').innerHTML = M.usd.map(se => {
+        const k = `<div class="rp-k"><i class="rp-linea${se.rayas ? ' rayas' : ''}" style="border-color:${se.color}"></i><b>${se.nombre}</b>${se.ultimo ? `<span>${fechaLarga(se.ultimo[0])}</span>` : ''}</div>`;
+        if (!se.ultimo) return `<div class="rp-cifra">${k}<div class="rp-v">s/d</div><div class="rp-var">Sin datos en el período</div></div>`;
+        return `<div class="rp-cifra">${k}<div class="rp-v">${signoNum(se.ultimo[1], 1)}<small>${se.unidad}</small></div><div class="rp-var">${RP_EXPLICA[se.cod]}</div></div>`;
     }).join('');
-    document.getElementById('rp-tabla').innerHTML = `<table class="curva-tabla"><thead><tr><th>Mes (último dato)</th><th>Riesgo país, pb</th><th>TAMAR, % n.a.</th></tr></thead><tbody>${filas}</tbody></table>`;
+    const filas = Riesgo.meses(M).map(([mes, f]) => {
+        const [y, mm] = mes.split('-').map(Number), rp = f.riesgo_pais, ta = f.tamar_priv, ue = f.usd_esperada, ur = f.usd_realizada;
+        return `<tr><td>${MES3[mm - 1]}-${String(y).slice(2)}<span>${fechaCorta((rp || ta || ue || ur)[0])}</span></td><td>${rp ? fmt(rp[1], 0) : '—'}</td><td>${ta ? fmt(ta[1], 2) : '—'}</td>`
+             + `<td>${ue ? signoNum(ue[1], 1) : '—'}</td><td>${ur ? signoNum(ur[1], 1) : '—'}</td></tr>`;
+    }).join('');
+    document.getElementById('rp-tabla').innerHTML = `<table class="curva-tabla"><thead><tr><th>Mes (último dato)</th><th>Riesgo país, pb</th><th>TAMAR, % n.a.</th><th>TAMAR en dólares, esperada, % anual</th><th>TAMAR en dólares, realizada 12 m, %</th></tr></thead><tbody>${filas}</tbody></table>`;
     pintarRiesgo();
     cursorRiesgo(null);
 }
 
-// Cursor: una línea vertical que se pega a la fecha más cercana y un recuadro con las dos series en esa fecha.
-function cursorRiesgo(i) {
-    const M = RP.modelo, geo = RP.geo, tip = document.getElementById('rp-tip');
-    const g = document.querySelector('#rp-svg .rp-cursor');
-    if (i === null || !M || !geo || !g || !M.fechas.length) {
-        RP.cursor = null;
-        if (g) g.setAttribute('visibility', 'hidden');
-        tip.hidden = true;
-        return;
-    }
-    i = Math.max(0, Math.min(M.fechas.length - 1, i));
-    RP.cursor = i;
-    const f = M.fechas[i], x = geo.X(f);
+// Mueve el cursor de un gráfico (línea y puntos) a la fecha f; devuelve el dato de cada serie en esa fecha.
+function moverCursor(g, geo, f, series) {
+    const x = geo.X(f), cl = g.querySelector('.rp-cl');
     g.setAttribute('visibility', 'visible');
-    const cl = g.querySelector('.rp-cl');
     cl.setAttribute('x1', x.toFixed(1)); cl.setAttribute('x2', x.toFixed(1));
-    tip.textContent = '';
-    const cab = document.createElement('div');
-    cab.className = 'rp-tip-f';
-    cab.textContent = fechaLarga(f);
-    tip.appendChild(cab);
-    for (const se of M.series) {
+    return series.map(se => {
         const p = Riesgo.cercano(se.puntos, f), c = g.querySelector(`.rp-cp[data-cod="${se.cod}"]`), Y = geo.Ys[se.cod];
         if (c) {
             if (p && Y) { c.setAttribute('cx', geo.X(p[0]).toFixed(1)); c.setAttribute('cy', Y(p[1]).toFixed(1)); c.removeAttribute('visibility'); }
             else c.setAttribute('visibility', 'hidden');
         }
+        return [se, p];
+    });
+}
+
+// Recuadro con los valores de la fecha f, a la derecha del cursor o a la izquierda si no entra.
+function llenarTip(tip, cont, geo, f, filas) {
+    tip.textContent = '';
+    const cab = document.createElement('div');
+    cab.className = 'rp-tip-f';
+    cab.textContent = fechaLarga(f);
+    tip.appendChild(cab);
+    for (const [se, p] of filas) {
         const fila = document.createElement('div');
         fila.className = 'rp-tip-fila';
         const linea = document.createElement('i');
-        linea.className = 'rp-linea';
+        linea.className = 'rp-linea' + (se.rayas ? ' rayas' : '');
         linea.style.borderColor = se.color;
         const val = document.createElement('b');
         val.textContent = p ? valorRP(se.cod, p[1]) : 's/d';
@@ -1222,13 +1380,38 @@ function cursorRiesgo(i) {
         tip.appendChild(fila);
     }
     tip.hidden = false;
-    // El recuadro va a la derecha del cursor, o a la izquierda si no entra.
-    const cont = document.getElementById('rp-graf'), px = x * cont.clientWidth / geo.W, w = tip.offsetWidth;
+    const px = geo.X(f) * cont.clientWidth / geo.W, w = tip.offsetWidth;
     tip.style.left = `${Math.round(px + 12 + w <= cont.clientWidth ? px + 12 : Math.max(0, px - 12 - w))}px`;
 }
 
-function indiceEnX(clientX) {
-    const M = RP.modelo, geo = RP.geo, svg = document.querySelector('#rp-svg svg');
+// Cursor: una línea vertical que se pega a la fecha más cercana, en los dos gráficos a la vez. El recuadro con los
+// valores sale en el gráfico donde está el mouse, el dedo o el foco (donde: 'arriba' o 'usd').
+function cursorRiesgo(i, donde) {
+    const M = RP.modelo, geo = RP.geo, geoU = RP.geoUsd;
+    const tip = document.getElementById('rp-tip'), tipU = document.getElementById('rp-tip-usd');
+    const g = document.querySelector('#rp-svg .rp-cursor'), gU = document.querySelector('#rp-svg-usd .rp-cursor');
+    if (donde) RP.donde = donde;
+    if (i === null || !M || !geo || !g || !M.fechas.length) {
+        RP.cursor = null;
+        for (const x of [g, gU]) if (x) x.setAttribute('visibility', 'hidden');
+        tip.hidden = true;
+        tipU.hidden = true;
+        return;
+    }
+    i = Math.max(0, Math.min(M.fechas.length - 1, i));
+    RP.cursor = i;
+    const f = M.fechas[i];
+    const filas = moverCursor(g, geo, f, M.series), filasU = geoU && gU ? moverCursor(gU, geoU, f, M.usd) : null;
+    tip.hidden = true;
+    tipU.hidden = true;
+    if (RP.donde === 'usd' && filasU) llenarTip(tipU, document.getElementById('rp-graf-usd'), geoU, f, filasU);
+    else llenarTip(tip, document.getElementById('rp-graf'), geo, f, filas);
+}
+
+// Fecha más cercana a una posición del mouse o el dedo. Los dos gráficos tienen el mismo ancho y márgenes, así que
+// sirve la cuenta del de arriba con el svg de cualquiera de los dos.
+function indiceEnX(clientX, svg = document.querySelector('#rp-svg svg')) {
+    const M = RP.modelo, geo = RP.geo;
     if (!M || !geo || !svg || !M.fechas.length) return null;
     const r = svg.getBoundingClientRect();
     const x = (clientX - r.left) * geo.W / r.width;
@@ -1245,16 +1428,22 @@ function errorRiesgo(msg, sinDatos) {
 }
 
 async function cargarRiesgo() {
-    const desde = mesesAntes(new Date().toISOString().slice(0, 10), 25);
-    const ser = await sb.from('bcra_series').select('id,codigo,min_valido,max_valido').in('codigo', RP_SERIES.map(x => x.cod));
+    const hoy = new Date().toISOString().slice(0, 10);
+    // 12 meses más que el período más largo (2 años): la TAMAR en dólares realizada mira un año para atrás.
+    const desde = mesesAntes(hoy, 37), desdeFuturos = mesesAntes(hoy, 25);
+    const ser = await sb.from('bcra_series').select('id,codigo,min_valido,max_valido').in('codigo', ['riesgo_pais', 'tamar_priv', 'tc_mayorista']);
     if (ser.error) return errorRiesgo('No se pudieron cargar las series: ' + ser.error.message);
     const por = {};
     for (const x of ser.data || []) por[x.id] = x;
     if (!Object.values(por).some(x => x.codigo === 'riesgo_pais')) return errorRiesgo('Todavía no hay datos de riesgo país cargados.', true);
-    const obs = await todas(() => sb.from('bcra_observaciones').select('serie_id,fecha,valor').in('serie_id', Object.keys(por))
-        .gte('fecha', desde).order('fecha', { ascending: true }).order('serie_id', { ascending: true }));
+    const [obs, fut] = await Promise.all([
+        todas(() => sb.from('bcra_observaciones').select('serie_id,fecha,valor').in('serie_id', Object.keys(por))
+            .gte('fecha', desde).order('fecha', { ascending: true }).order('serie_id', { ascending: true })),
+        todas(() => sb.from('a3_historico').select('trade_date,symbol,vencimiento,settlement_price').eq('subyacente', 'DLR').eq('es_opcion', false)
+            .gte('trade_date', desdeFuturos).order('trade_date', { ascending: true }).order('symbol', { ascending: true })),
+    ]);
     if (obs.error) return errorRiesgo('No se pudieron cargar los datos: ' + obs.error.message);
-    const series = { riesgo_pais: [], tamar_priv: [] };
+    const series = { riesgo_pais: [], tamar_priv: [], tc_mayorista: [] };
     for (const o of obs.data || []) {
         const x = por[o.serie_id], v = Number(o.valor);
         // Mismo filtro que la vista bcra_latest_valores: un 0 o un valor fuera del rango de la serie no se dibuja.
@@ -1263,10 +1452,21 @@ async function cargarRiesgo() {
         series[x.codigo].push([o.fecha, v]);
     }
     if (!series.riesgo_pais.length) return errorRiesgo('Todavía no hay datos de riesgo país cargados.', true);
-    RP.datos = series;
+    // Si los futuros no cargan, el resto se dibuja igual y la esperada queda sin datos.
+    if (fut.error) console.error('a3_historico:', fut.error.message);
+    const futuros = (fut.data || []).map(r => ({ fecha: r.trade_date, vto: Riesgo.vencimientoDLR(r.vencimiento), precio: Number(r.settlement_price) }))
+        .filter(c => c.vto && c.vto > c.fecha && c.precio > 0);
+    RP.datos = {
+        riesgo_pais: series.riesgo_pais,
+        tamar_priv: series.tamar_priv,
+        usd_esperada: Riesgo.esperada(series.tamar_priv, series.tc_mayorista, futuros),
+        usd_realizada: Riesgo.realizada(series.tamar_priv, series.tc_mayorista),
+    };
+    const ult = s => s.length ? fechaLarga(s[s.length - 1][0]) : null, d = RP.datos;
     document.getElementById('rp').classList.remove('vacio');
-    document.getElementById('rp-estado').textContent = `Riesgo país al ${fechaLarga(series.riesgo_pais[series.riesgo_pais.length - 1][0])}`
-        + (series.tamar_priv.length ? ` · TAMAR al ${fechaLarga(series.tamar_priv[series.tamar_priv.length - 1][0])}` : ' · sin datos de TAMAR');
+    document.getElementById('rp-estado').textContent = `Riesgo país al ${ult(d.riesgo_pais)}`
+        + (d.tamar_priv.length ? ` · TAMAR al ${ult(d.tamar_priv)}` : ' · sin datos de TAMAR')
+        + (d.usd_esperada.length ? ` · dólar futuro al ${ult(d.usd_esperada)}` : '');
     document.getElementById('rp-rangos').innerHTML = RP_RANGOS.map(([n, et, largo]) =>
         `<button type="button" class="rp-rango" data-m="${n}" aria-pressed="${n === RP.meses}" aria-label="${largo}">${et}</button>`).join('');
     actualizarRiesgo();
@@ -1279,25 +1479,28 @@ document.getElementById('rp-rangos').addEventListener('click', ev => {
     actualizarRiesgo();
 });
 (() => {
-    const graf = document.getElementById('rp-graf');
-    graf.addEventListener('pointermove', ev => { if (ev.pointerType !== 'touch' || RP.toque) cursorRiesgo(indiceEnX(ev.clientX)); });
-    graf.addEventListener('pointerdown', ev => { RP.toque = ev.pointerType === 'touch'; cursorRiesgo(indiceEnX(ev.clientX)); });
-    graf.addEventListener('pointerup', () => { RP.toque = false; });
-    graf.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse' && document.activeElement !== graf) cursorRiesgo(null); });
-    // Con el dedo, el recuadro queda hasta tocar fuera del gráfico.
-    document.addEventListener('pointerdown', ev => { if (!graf.contains(ev.target)) cursorRiesgo(null); });
-    graf.addEventListener('focus', () => { if (RP.modelo && RP.cursor === null) cursorRiesgo(RP.modelo.fechas.length - 1); });
-    graf.addEventListener('blur', () => cursorRiesgo(null));
-    graf.addEventListener('keydown', ev => {
-        const M = RP.modelo;
-        if (!M) return;
-        const i = RP.cursor === null ? M.fechas.length - 1 : RP.cursor;
-        const paso = { ArrowLeft: -1, ArrowRight: 1, PageUp: -20, PageDown: 20 }[ev.key];
-        if (paso) { cursorRiesgo(i + paso); ev.preventDefault(); }
-        else if (ev.key === 'Home') { cursorRiesgo(0); ev.preventDefault(); }
-        else if (ev.key === 'End') { cursorRiesgo(M.fechas.length - 1); ev.preventDefault(); }
-        else if (ev.key === 'Escape') cursorRiesgo(null);
-    });
+    const arriba = document.getElementById('rp-graf'), abajo = document.getElementById('rp-graf-usd');
+    for (const [graf, donde, sel] of [[arriba, 'arriba', '#rp-svg svg'], [abajo, 'usd', '#rp-svg-usd svg']]) {
+        const indice = ev => indiceEnX(ev.clientX, document.querySelector(sel));
+        graf.addEventListener('pointermove', ev => { if (ev.pointerType !== 'touch' || RP.toque) cursorRiesgo(indice(ev), donde); });
+        graf.addEventListener('pointerdown', ev => { RP.toque = ev.pointerType === 'touch'; cursorRiesgo(indice(ev), donde); });
+        graf.addEventListener('pointerup', () => { RP.toque = false; });
+        graf.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse' && document.activeElement !== graf) cursorRiesgo(null); });
+        graf.addEventListener('focus', () => { if (RP.modelo) cursorRiesgo(RP.cursor === null ? RP.modelo.fechas.length - 1 : RP.cursor, donde); });
+        graf.addEventListener('blur', () => cursorRiesgo(null));
+        graf.addEventListener('keydown', ev => {
+            const M = RP.modelo;
+            if (!M) return;
+            const i = RP.cursor === null ? M.fechas.length - 1 : RP.cursor;
+            const paso = { ArrowLeft: -1, ArrowRight: 1, PageUp: -20, PageDown: 20 }[ev.key];
+            if (paso) { cursorRiesgo(i + paso, donde); ev.preventDefault(); }
+            else if (ev.key === 'Home') { cursorRiesgo(0, donde); ev.preventDefault(); }
+            else if (ev.key === 'End') { cursorRiesgo(M.fechas.length - 1, donde); ev.preventDefault(); }
+            else if (ev.key === 'Escape') cursorRiesgo(null);
+        });
+    }
+    // Con el dedo, el recuadro queda hasta tocar fuera de los gráficos.
+    document.addEventListener('pointerdown', ev => { if (!arriba.contains(ev.target) && !abajo.contains(ev.target)) cursorRiesgo(null); });
 })();
 
 // Carga todo el panel: macro, granos y curva por un lado; riesgo país y TAMAR por otro, en paralelo.
