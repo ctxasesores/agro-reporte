@@ -7,6 +7,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="kpi-financiero.js?v=9557829734"></script>
+<script src="js/calendario-liquidacion-byma.js?v=8c755f202a"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
@@ -3087,8 +3088,8 @@ function mostrarToast(id, msg, type) {
     linked: 'Dólar linked: una línea con la fecha de pago y 100 de amortización (dólares por 100 VN). Ejemplo: 15/01/2027;0;100',
     hard:   'Hard dollar: todos los cupones y amortizaciones futuros, en dólares por 100 VN originales, como figuran en el flujo de fondos del bono. Ejemplo: 30/12/2026;0,50;0',
   };
-  // Feriados con el mercado cerrado y días no laborables: las mismas listas que el panel
-  // (dashboard_bcra.html, Curva.FERIADOS y Curva.NO_LABORABLES; el porqué está ahí).
+  // Feriados de base y días no laborables: las mismas listas que el panel.
+  // Las excepciones de liquidación BYMA viven en CTXLiquidacionBYMA, no en bonosHabilBcra.
   const BONOS_FERIADOS = new Set([
     '2026-01-01', '2026-02-16', '2026-02-17', '2026-03-24', '2026-04-02', '2026-04-03', '2026-05-01', '2026-05-25',
     '2026-06-15', '2026-07-09', '2026-08-17', '2026-10-12', '2026-11-23', '2026-12-08', '2026-12-25',
@@ -3157,8 +3158,7 @@ function mostrarToast(id, msg, type) {
     const vt = bonosNumero(document.getElementById('be-vt').value);
     const f = document.getElementById('be-vt-fecha').value;
     if (!(vt > 0) || !f) { st.textContent = '✗ Cargá el valor técnico y su fecha.'; return; }
-    let s = bonosMasDias(f, 1);
-    while (!bonosHabil(s)) s = bonosMasDias(s, 1);
+    const s = CTXLiquidacionBYMA.siguiente(f, bonosHabil);
     let ref = s;
     for (let n = 10; n > 0;) { ref = bonosMasDias(ref, -1); if (bonosHabilBcra(ref)) n--; }
     const ser = await sb.from('bcra_series').select('id').eq('codigo', 'cer').limit(1);

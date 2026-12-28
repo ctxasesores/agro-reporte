@@ -18,7 +18,7 @@
      2) El ?v= del iframe del tambo (buildTamboSrc en js/app.js) pasa a
         ser la huella de Tambo/tambo_integrado_PRODUCCION_v1.html, y el
         del iframe de escenarios (data-src en index.html), la huella de
-        escenarios_covarianza.html.
+        escenarios_covarianza.html; el de Macro, la de dashboard_bcra.html.
      3) SHELL_ASSETS en sw.js se arma con las mismas URLs que pide
         index.html (con su ?v=), más las que sus JS cargan a demanda, para
         que el fallback sin conexión las encuentre tal cual.
@@ -120,12 +120,21 @@ function versionarEscenarios() {
   poner('index.html', contenido('index.html').replace(RE_ESC, `$1${huellaDe(ESCENARIOS)}$3`));
 }
 
+/* ---------- 2c) ?v= del iframe de Macro (getMacroDashboardSrc) ---------- */
+const MACRO = 'dashboard_bcra.html';
+const RE_MACRO = /(dashboard_bcra\.html\?embed=1&v=)([^']*)(')/;
+function versionarMacro() {
+  if (!RE_MACRO.test(contenido('index.html'))) { avisos.push('no encontré el iframe de Macro'); return; }
+  poner('index.html', contenido('index.html').replace(RE_MACRO, `$1${huellaDe(MACRO)}$3`));
+}
+
 // Se repite hasta que nada cambie: un módulo cambia el ?v= dentro de app.js,
 // eso cambia la huella de app.js y por lo tanto su ?v= en index.html.
 for (let pasada = 0; pasada < 6; pasada++) {
   const antes = JSON.stringify([...nuevos]);
   versionarTambo();
   versionarEscenarios();
+  versionarMacro();
   for (const js of jsLocales) versionarRefs(js, '');
   for (const html of htmlDelRepo()) versionarRefs(html, path.posix.dirname(html));
   if (JSON.stringify([...nuevos]) === antes) break;

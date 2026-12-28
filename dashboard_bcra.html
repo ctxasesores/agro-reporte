@@ -8,6 +8,7 @@
     <meta http-equiv="Expires" content="0">
     <title>CTX | Panel BCRA</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0"></script>
+    <script src="js/calendario-liquidacion-byma.js?v=8c755f202a"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
@@ -461,8 +462,8 @@ window.CTXGranos = Calc;
 // TIR de cada bono con sus pagos futuros (bonos_flujos) y lo que valdría 1 t
 // al vencimiento de cada uno: valor de hoy × (1 + tasa directa).
 const Curva = {
-    // Feriados nacionales con el mercado cerrado (los días «no laborables» con fines turísticos no lo
-    // cierran). Se completa cada año: un feriado que falta corre un día la liquidación o el rezago del CER.
+    // Feriados nacionales de base. La liquidación de bonos tiene excepciones propias en
+    // CTXLiquidacionBYMA; el calendario de referencia del CER/BCRA se conserva aparte.
     FERIADOS: new Set([
         '2026-01-01', '2026-02-16', '2026-02-17', '2026-03-24', '2026-04-02', '2026-04-03', '2026-05-01', '2026-05-25',
         '2026-06-15', '2026-07-09', '2026-08-17', '2026-10-12', '2026-11-23', '2026-12-08', '2026-12-25',
@@ -478,7 +479,7 @@ const Curva = {
     dias(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); },
     esHabil(iso) { const w = new Date(iso + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6 && !Curva.FERIADOS.has(iso); },
     esHabilBcra(iso) { return Curva.esHabil(iso) && !Curva.NO_LABORABLES.has(iso); },
-    habilSiguiente(iso) { let d = Curva.sumarDias(iso, 1); while (!Curva.esHabil(d)) d = Curva.sumarDias(d, 1); return d; },
+    habilSiguiente(iso) { return CTXLiquidacionBYMA.siguiente(iso, Curva.esHabil); },
     restarHabilesBcra(iso, n) { let d = iso; while (n > 0) { d = Curva.sumarDias(d, -1); if (Curva.esHabilBcra(d)) n--; } return d; },
     // Valor de una serie diaria ([[fecha, valor]] ordenada) en una fecha. Si ese día no está cargado, interpola
     // en forma geométrica entre el dato anterior y el siguiente (el CER crece a tasa diaria constante).
