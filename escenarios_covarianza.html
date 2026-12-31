@@ -148,13 +148,13 @@ textarea:focus,select:focus,.btn:focus-visible{outline:2px solid rgba(51,140,237
   <div class="top report-hero">
     <div class="report-headline">
       <h1>Escenarios con varianzas y covarianzas <span class="badge">Datos reales · USD al A3500</span></h1>
-      <p class="sub">Ocho precios que mueven el margen del campo: soja, maíz y trigo disponibles (pizarra), dos insumos (urea y glifosato), la leche que cobra el tambo y la hacienda (ternero y novillo), todos en dólares al tipo de cambio oficial mayorista (A3500, promedio del mes). De esa historia salen las varianzas (cuánto se mueve cada uno) y las covarianzas (cuánto se mueven juntos). Un escenario fija algunos precios y la matriz de covarianzas dice qué es lo esperable para los demás, y con cuánta incertidumbre.</p>
+      <p class="sub">Ocho precios que mueven el margen del campo: soja, maíz y trigo disponibles (pizarra), tres insumos (urea, glifosato y gasoil), la leche que cobra el tambo y el ternero, todos en dólares al tipo de cambio oficial mayorista (A3500, promedio del mes). De esa historia salen las varianzas (cuánto se mueve cada uno) y las covarianzas (cuánto se mueven juntos). Un escenario fija algunos precios y la matriz de covarianzas dice qué es lo esperable para los demás, y con cuánta incertidumbre.</p>
     </div>
     <div class="report-actions ctl-grupos">
       <div class="freq" role="group" aria-label="Historia que entra al análisis">
         <small>Historia:</small>
         <button class="btn on" data-ventana="5a">Últimos 5 años · 8 precios</button>
-        <button class="btn" data-ventana="larga">Desde 2004 · 5 agrícolas</button>
+        <button class="btn" data-ventana="larga">Desde 2004 · 6 precios</button>
       </div>
       <div class="freq" id="grupoFreq" role="group" aria-label="Frecuencia de las variaciones" hidden>
         <small>Variaciones:</small>
@@ -289,7 +289,7 @@ textarea:focus,select:focus,.btn:focus-visible{outline:2px solid rgba(51,140,237
     </details>
   </div>
 
-  <p class="pie" id="pie"><span id="pieFuente">Fuentes: granos e insumos, Coninagro (Monitor Agropecuario, tablero insumo-producto, precios en pesos corrientes); leche, Dirección Nacional de Lechería (SIGLeA, precio promedio pagado al productor, total país); hacienda, Secretaría de Agricultura, Ganadería y Pesca (planilla de precios bovinos en moneda corriente: ternero de 160 a 180 kg, de Entre Surcos y Corrales, y novillo); dólar, BCRA (tipo de cambio mayorista, Comunicación A 3500).</span> Cada precio en pesos se divide por el A3500 promedio de los días hábiles del mes. Antes de diciembre de 2016 Coninagro publica granos e insumos solo en dólares: en la historia larga esos meses se usan tal cual. Granos: precio disponible (pizarra). Urea granulada (USD/t), glifosato 54% (USD/L), leche (USD/L), ternero y novillo (USD/kg vivo). La leche y la hacienda se pagan en pesos: cuando el dólar oficial corre más rápido que esos precios, medidas en dólares bajan juntas, y una parte de su correlación viene de ahí. Variaciones logarítmicas entre meses consecutivos o entre promedios de campaña (julio a junio, solo campañas completas). Mes de salto del dólar: el A3500 promedio sube 10% o más contra el mes anterior. El escenario usa la esperanza condicional de una normal multivariada: μ<sub>O|K</sub> = Σ<sub>OK</sub>·Σ<sub>KK</sub><sup>−1</sup>·s<sub>K</sub>.</p>
+  <p class="pie" id="pie"><span id="pieFuente">Fuentes: granos e insumos, Coninagro (Monitor Agropecuario, tablero insumo-producto, precios en pesos corrientes); leche, Dirección Nacional de Lechería (SIGLeA, precio promedio pagado al productor, total país); ternero, Secretaría de Agricultura, Ganadería y Pesca (planilla de precios bovinos en moneda corriente: ternero de 160 a 180 kg, de Entre Surcos y Corrales); dólar, BCRA (tipo de cambio mayorista, Comunicación A 3500).</span> Cada precio en pesos se divide por el A3500 promedio de los días hábiles del mes. Antes de diciembre de 2016 Coninagro publica granos, urea y glifosato solo en dólares: en la historia larga esos meses se usan tal cual. El gasoil lo publica en pesos desde 2003, y se pasa a dólares con el A3500 como el resto. Granos: precio disponible (pizarra). Urea granulada (USD/t), glifosato 54% (USD/L), gasoil (USD/L), leche (USD/L), ternero (USD/kg vivo). La leche, el ternero y el gasoil se pagan en pesos: cuando el dólar oficial corre más rápido que esos precios, medidos en dólares bajan juntos, y una parte de su correlación viene de ahí. Variaciones logarítmicas entre meses consecutivos o entre promedios de campaña (julio a junio, solo campañas completas). Mes de salto del dólar: el A3500 promedio sube 10% o más contra el mes anterior. El escenario usa la esperanza condicional de una normal multivariada: μ<sub>O|K</sub> = Σ<sub>OK</sub>·Σ<sub>KK</sub><sup>−1</sup>·s<sub>K</sub>.</p>
 </div>
 <div id="tip"></div>
 
@@ -309,17 +309,17 @@ var TODAS=[
   {id:'glifo',  cod:'glifosato_54',    nom:'Glifosato',    corto:'Glifosato',tu:'Tu glifosato',etiq:'el glifosato',uni:'USD/L',       dec:2},
   {id:'leche',  cod:'leche_productor', nom:'Leche',        corto:'Leche',    tu:'Tu leche',    etiq:'la leche',    uni:'USD/L',       dec:3},
   {id:'ternero',cod:'ternero_160_180', nom:'Ternero',      corto:'Ternero',  tu:'Tu ternero',  etiq:'el ternero',  uni:'USD/kg vivo', dec:2},
-  {id:'novillo',cod:'novillo',         nom:'Novillo',      corto:'Novillo',  tu:'Tu novillo',  etiq:'el novillo',  uni:'USD/kg vivo', dec:2}
+  {id:'gasoil', cod:'gasoil',          nom:'Gasoil',       corto:'Gasoil',   tu:'Tu gasoil',   etiq:'el gasoil',   uni:'USD/L',       dec:3}
 ];
 // Historia que entra al análisis: los últimos 60 meses con los ocho precios (solo mensual),
-// o desde 2004 con los cinco agrícolas (mensual o por campaña).
+// o desde 2004 con los seis que tienen esa historia: granos, urea, glifosato y gasoil (mensual o por campaña).
 var VENTANAS={
-  '5a': {meses:60,  vars:['psoja','pmaiz','ptrigo','urea','glifo','leche','ternero','novillo']},
-  larga:{meses:null,vars:['psoja','pmaiz','ptrigo','urea','glifo']}
+  '5a': {meses:60,  vars:['psoja','pmaiz','ptrigo','urea','glifo','leche','ternero','gasoil']},
+  larga:{meses:null,vars:['psoja','pmaiz','ptrigo','urea','glifo','gasoil']}
 };
 var UMBRAL_SALTO=0.10;   // mes de salto del dólar: el A3500 promedio sube 10% o más contra el mes anterior
 var VARS=TODAS.slice(), N=VARS.length;
-var NUM_ES={5:'cinco',8:'ocho'};
+var NUM_ES={5:'cinco',6:'seis',8:'ocho'};
 var MESES_ES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 function mesLbl(m){return MESES_ES[+m.slice(5,7)-1]+' '+m.slice(0,4);}
 function sigMes(m){var y=+m.slice(0,4),k=+m.slice(5,7)+1;if(k>12){y++;k=1;}return y+'-'+(k<10?'0':'')+k;}
@@ -405,7 +405,7 @@ function calcularShocks(){
 function textosFreq(){
   var n=obsLbl.length,camp=freq==='campania',ne=Object.keys(EXCL).length;
   document.getElementById('hintSmall').innerHTML='Precios mensuales en dólares (pesos ÷ A3500 promedio del mes), '+mesLbl(MESES[0])+' a '+mesLbl(MESES[MESES.length-1])+'. '
-    +(ventana==='larga'?'Antes de dic 2016, granos e insumos en los dólares que publica Coninagro. ':'')
+    +(ventana==='larga'?'Antes de dic 2016, granos, urea y glifosato en los dólares que publica Coninagro; el gasoil, en pesos pasados a dólares con el A3500. ':'')
     +'Pasá el cursor sobre cualquier panel: el mes se marca en los '+(NUM_ES[N]||N)+'. '
     +(camp?'El dato que entra al análisis es la <b>variación del promedio de cada campaña</b> (julio a junio) contra la anterior: '+n+' variaciones, de '+obsLbl[0]+' a '+obsLbl[n-1]+'. La línea punteada es el promedio de campaña.'
           :'El dato que entra al análisis es la <b>variación de cada mes</b> contra el anterior: '+n+' variaciones, de '+obsLbl[0]+' a '+obsLbl[n-1]+(ne?', sin '+(ne===1?'el mes':'los '+ne+' meses')+' de salto del dólar (sombreados)':'')+'.')
@@ -569,7 +569,7 @@ function renderScatter(){
 
 /* ================= PASO 3: ESCENARIO ================= */
 // cada supuesto: [por campaña, mensual] (un mes se mueve bastante menos que una campaña).
-// Los de leche y hacienda solo existen en los últimos 5 años, que son mensuales.
+// Los de leche y ternero solo entran en los últimos 5 años, que son mensuales.
 var PRESETS=[
   {nom:'Baja de la soja',set:{psoja:[-0.20,-0.07]}},
   {nom:'Granos en baja',set:{psoja:[-0.15,-0.06],pmaiz:[-0.15,-0.06],ptrigo:[-0.15,-0.06]}},
@@ -829,7 +829,7 @@ function renderTabla(){
 // El productor reemplaza hasta dos series por sus propios precios, pegados desde Excel. Solo en la
 // historia de 5 años: la de 2004 sigue con las series oficiales. No se guarda nada.
 // Rango plausible en dólares de cada serie: el mismo que usa la importación (importar-precios-agro).
-var RANGO_USD={psoja:[100,1000],pmaiz:[50,600],ptrigo:[60,1000],urea:[150,2500],glifo:[1,25],leche:[0.1,1],ternero:[0.5,10],novillo:[0.4,8]};
+var RANGO_USD={psoja:[100,1000],pmaiz:[50,600],ptrigo:[60,1000],urea:[150,2500],glifo:[1,25],leche:[0.1,1],ternero:[0.5,10],gasoil:[0.2,4]};
 var MIN_VAR=36;          // con menos de 36 variaciones, una correlación tiene que pasar ±0,33 para distinguirse de cero
 var MAX_PROPIAS=2;
 var CAMBIO_RARO=0.30;    // más de ±30% en un mes, en dólares y fuera de un salto del dólar: pide revisar el criterio
@@ -1149,7 +1149,7 @@ function ponerVentana(w){
   document.getElementById('grupoFreq').hidden=w!=='larga';
   aplicarFreq(w==='larga'?freqLarga:'mensual');
   aplicarSeries();prepararNiveles();isoConfig();renderCtls();calcularShocks();reescalar(sd0);
-  // si lo fijado no existe en esta historia (leche o hacienda), vuelve el escenario inicial
+  // si lo fijado no existe en esta historia (leche o ternero), vuelve el escenario inicial
   if(!fijo.some(Boolean)){fijo[0]=true;valFijo[0]=freq==='mensual'?-0.07:-0.20;}
   todo();renderPropios();actualizarPie();
 }
